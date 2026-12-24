@@ -355,8 +355,9 @@ function buildPllSvgChildren(
         {
           ":@": {
             id: markerId,
-            markerHeight: 5,
-            markerWidth: 5,
+            markerHeight: 15,
+            markerUnits: "userSpaceOnUse",
+            markerWidth: 15,
             orient: hasBidirectional ? "auto-start-reverse" : "auto",
             refX: 5.25,
             refY: 5,
@@ -398,7 +399,7 @@ function buildPllSvgChildren(
     const attrs: Record<string, unknown> = {
       "marker-end": `url(#${markerId})`,
       stroke: "var(--arrow-color, #f8fafc)",
-      "stroke-width": 3,
+      "stroke-width": 2.2,
       x1: arrow.startX,
       x2: arrow.endX,
       y1: arrow.startY,
