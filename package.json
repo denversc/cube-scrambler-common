@@ -19,6 +19,7 @@
     "codegen:parity:check": "bun src/codegen_parity_vectors.ts --check",
     "codegen:algorithms": "bun src/codegen_algorithms.ts",
     "codegen:algorithms:check": "bun src/codegen_algorithms.ts --check",
+    "check:workflow-paths": "bun src/check_workflow_paths.ts",
     "lint": "bun lint --no-script --fix",
     "lint:check": "bun lint --no-script",
     "fmt": "bun fmt --no-script",
