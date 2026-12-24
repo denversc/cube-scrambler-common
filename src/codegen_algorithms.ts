@@ -329,6 +329,86 @@ function buildArrowheadPathData(
   return `M ${transform(0, 1)} L ${transform(7.5, 5)} L ${transform(0, 9)} L ${transform(1.5, 5)} Z`;
 }
 
+function buildPllArrowPaths(diagram: Extract<ParsedDiagram, { kind: "pll" }>): {
+  readonly headPaths: readonly string[];
+  readonly shaftOutlinePaths: readonly string[];
+  readonly shaftPaths: readonly string[];
+} {
+  const shaftOutlinePaths: string[] = [];
+  const shaftPaths: string[] = [];
+  const headPaths: string[] = [];
+  const outlineCap = ARROW_OUTLINE_EXTRA / 2;
+  const hasCycleCurve = diagram.arrows.some(
+    arrow => !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
+  );
+
+  for (const arrow of diagram.arrows) {
+    const isCycleCurve =
+      !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
+    if (isCycleCurve) {
+      const startFromSide = arrow.fromRow === 1;
+      const startX = startFromSide
+        ? arrow.startX
+        : arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET;
+      const startY = startFromSide
+        ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
+        : arrow.startY;
+      const endX = startFromSide
+        ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * ARROWHEAD_TIP_OFFSET
+        : arrow.endX;
+      const endY = startFromSide
+        ? arrow.endY
+        : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
+      const controlX = startFromSide ? arrow.startX : arrow.endX;
+      const controlY = startFromSide ? arrow.endY : arrow.startY;
+      const tdx = controlX - startX;
+      const tdy = controlY - startY;
+      const tlen = Math.hypot(tdx, tdy);
+      const capX = startX - (tdx / tlen) * outlineCap;
+      const capY = startY - (tdy / tlen) * outlineCap;
+      shaftOutlinePaths.push(
+        `M ${formatCoord(capX)} ${formatCoord(capY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      shaftPaths.push(
+        `M ${formatCoord(startX)} ${formatCoord(startY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      headPaths.push(buildArrowheadPathData(endX, endY, endX - controlX, endY - controlY));
+    } else {
+      const isCycleHorizontal =
+        hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow;
+      const dx = arrow.endX - arrow.startX;
+      const dy = arrow.endY - arrow.startY;
+      const len = Math.hypot(dx, dy);
+      const ux = dx / len;
+      const uy = dy / len;
+      const tipInsetX = ux * ARROWHEAD_TIP_OFFSET;
+      const tipInsetY = uy * ARROWHEAD_TIP_OFFSET;
+      const startX = isCycleHorizontal
+        ? arrow.startX + Math.sign(dx) * CURVE_ENDPOINT_OFFSET
+        : arrow.bidirectional
+          ? arrow.startX + tipInsetX
+          : arrow.startX;
+      const startY = arrow.bidirectional ? arrow.startY + tipInsetY : arrow.startY;
+      const endX = arrow.endX - tipInsetX;
+      const endY = arrow.endY - tipInsetY;
+      const capX = arrow.bidirectional ? startX : startX - ux * outlineCap;
+      const capY = arrow.bidirectional ? startY : startY - uy * outlineCap;
+      shaftOutlinePaths.push(
+        `M ${formatCoord(capX)} ${formatCoord(capY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      shaftPaths.push(
+        `M ${formatCoord(startX)} ${formatCoord(startY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      headPaths.push(buildArrowheadPathData(endX, endY, dx, dy));
+      if (arrow.bidirectional) {
+        headPaths.push(buildArrowheadPathData(startX, startY, -dx, -dy));
+      }
+    }
+  }
+
+  return { headPaths, shaftOutlinePaths, shaftPaths };
+}
+
 function renderVectorDrawable(entry: ParsedCase): string {
   const children: Record<string, unknown>[] = [
     {
@@ -409,78 +489,7 @@ function renderVectorDrawable(entry: ParsedCase): string {
       }
     }
 
-    const shaftOutlinePaths: string[] = [];
-    const shaftPaths: string[] = [];
-    const headPaths: string[] = [];
-    const outlineCap = ARROW_OUTLINE_EXTRA / 2;
-    const hasCycleCurve = entry.diagram.arrows.some(
-      arrow =>
-        !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
-    );
-
-    for (const arrow of entry.diagram.arrows) {
-      const isCycleCurve =
-        !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
-      if (isCycleCurve) {
-        const startFromSide = arrow.fromRow === 1;
-        const startX = startFromSide
-          ? arrow.startX
-          : arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET;
-        const startY = startFromSide
-          ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
-          : arrow.startY;
-        const endX = startFromSide
-          ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * ARROWHEAD_TIP_OFFSET
-          : arrow.endX;
-        const endY = startFromSide
-          ? arrow.endY
-          : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
-        const controlX = startFromSide ? arrow.startX : arrow.endX;
-        const controlY = startFromSide ? arrow.endY : arrow.startY;
-        const tdx = controlX - startX;
-        const tdy = controlY - startY;
-        const tlen = Math.hypot(tdx, tdy);
-        const capX = startX - (tdx / tlen) * outlineCap;
-        const capY = startY - (tdy / tlen) * outlineCap;
-        shaftOutlinePaths.push(
-          `M ${formatCoord(capX)} ${formatCoord(capY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
-        );
-        shaftPaths.push(
-          `M ${formatCoord(startX)} ${formatCoord(startY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
-        );
-        headPaths.push(buildArrowheadPathData(endX, endY, endX - controlX, endY - controlY));
-      } else {
-        const isCycleHorizontal =
-          hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow;
-        const dx = arrow.endX - arrow.startX;
-        const dy = arrow.endY - arrow.startY;
-        const len = Math.hypot(dx, dy);
-        const ux = dx / len;
-        const uy = dy / len;
-        const tipInsetX = ux * ARROWHEAD_TIP_OFFSET;
-        const tipInsetY = uy * ARROWHEAD_TIP_OFFSET;
-        const startX = isCycleHorizontal
-          ? arrow.startX + Math.sign(dx) * CURVE_ENDPOINT_OFFSET
-          : arrow.bidirectional
-            ? arrow.startX + tipInsetX
-            : arrow.startX;
-        const startY = arrow.bidirectional ? arrow.startY + tipInsetY : arrow.startY;
-        const endX = arrow.endX - tipInsetX;
-        const endY = arrow.endY - tipInsetY;
-        const capX = arrow.bidirectional ? startX : startX - ux * outlineCap;
-        const capY = arrow.bidirectional ? startY : startY - uy * outlineCap;
-        shaftOutlinePaths.push(
-          `M ${formatCoord(capX)} ${formatCoord(capY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
-        );
-        shaftPaths.push(
-          `M ${formatCoord(startX)} ${formatCoord(startY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
-        );
-        headPaths.push(buildArrowheadPathData(endX, endY, dx, dy));
-        if (arrow.bidirectional) {
-          headPaths.push(buildArrowheadPathData(startX, startY, -dx, -dy));
-        }
-      }
-    }
+    const { headPaths, shaftOutlinePaths, shaftPaths } = buildPllArrowPaths(entry.diagram);
 
     // Draw all black outlines first, then all white fills on top so arrows merge cleanly.
     for (const d of shaftOutlinePaths) {
@@ -560,7 +569,7 @@ function renderSvg(entry: ParsedCase): string {
   const children =
     entry.diagram.kind === "oll"
       ? buildOllSvgChildren(entry.diagram)
-      : buildPllSvgChildren(entry.id, entry.diagram);
+      : buildPllSvgChildren(entry.diagram);
 
   const xml = SVG_BUILDER.build([
     {
@@ -600,37 +609,9 @@ function buildOllSvgChildren(
 }
 
 function buildPllSvgChildren(
-  id: string,
   diagram: Extract<ParsedDiagram, { kind: "pll" }>,
 ): Record<string, unknown>[] {
-  const markerId = `arr-${id.replace(/^pll-/u, "")}`;
-  const hasBidirectional = diagram.arrows.some(arrow => arrow.bidirectional);
   const children: Record<string, unknown>[] = [
-    {
-      defs: [
-        {
-          ":@": {
-            id: markerId,
-            markerHeight: ARROWHEAD_MARKER_SIZE,
-            markerUnits: "userSpaceOnUse",
-            markerWidth: ARROWHEAD_MARKER_SIZE,
-            orient: hasBidirectional ? "auto-start-reverse" : "auto",
-            refX: ARROWHEAD_REF_X,
-            refY: 5,
-            viewBox: "0 0 10 10",
-          },
-          marker: [
-            {
-              ":@": {
-                d: "M 0 1 L 7.5 5 L 0 9 L 1.5 5 z",
-                fill: "var(--arrow-color, #f8fafc)",
-              },
-              path: [],
-            },
-          ],
-        },
-      ],
-    },
     buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
   ];
   for (let row = 0; row < 3; row += 1) {
@@ -651,68 +632,53 @@ function buildPllSvgChildren(
       );
     }
   }
-  const hasCycleCurve = diagram.arrows.some(
-    arrow => !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
-  );
-  for (const arrow of diagram.arrows) {
-    const isCycleCurve =
-      !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
-    if (isCycleCurve) {
-      const startFromSide = arrow.fromRow === 1;
-      const startX = startFromSide
-        ? arrow.startX
-        : arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET;
-      const startY = startFromSide
-        ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
-        : arrow.startY;
-      const endX = startFromSide
-        ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * ARROWHEAD_TIP_OFFSET
-        : arrow.endX;
-      const endY = startFromSide
-        ? arrow.endY
-        : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
-      const controlX = startFromSide ? arrow.startX : arrow.endX;
-      const controlY = startFromSide ? arrow.endY : arrow.startY;
-      children.push({
-        ":@": {
-          d: `M ${startX} ${startY} Q ${controlX} ${controlY} ${endX} ${endY}`,
-          fill: "none",
-          "marker-end": `url(#${markerId})`,
-          stroke: "var(--arrow-color, #f8fafc)",
-          "stroke-width": 2.2,
-        },
-        path: [],
-      });
-    } else {
-      const isCycleHorizontal =
-        hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow;
-      const dx = arrow.endX - arrow.startX;
-      const dy = arrow.endY - arrow.startY;
-      const len = Math.hypot(dx, dy);
-      const tipInsetX = (dx / len) * ARROWHEAD_TIP_OFFSET;
-      const tipInsetY = (dy / len) * ARROWHEAD_TIP_OFFSET;
-      const startX = isCycleHorizontal
-        ? arrow.startX + Math.sign(dx) * CURVE_ENDPOINT_OFFSET
-        : arrow.bidirectional
-          ? arrow.startX + tipInsetX
-          : arrow.startX;
-      const startY = arrow.bidirectional ? arrow.startY + tipInsetY : arrow.startY;
-      const endX = arrow.endX - tipInsetX;
-      const endY = arrow.endY - tipInsetY;
-      const attrs: Record<string, unknown> = {
-        "marker-end": `url(#${markerId})`,
+
+  const { headPaths, shaftOutlinePaths, shaftPaths } = buildPllArrowPaths(diagram);
+  const outlineStrokeWidth = formatCoord(ARROW_STROKE_WIDTH + ARROW_OUTLINE_EXTRA);
+
+  // Draw all black outlines first, then all white fills on top so arrows merge cleanly.
+  for (const d of shaftOutlinePaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "none",
+        stroke: "var(--arrow-outline, #000000)",
+        "stroke-width": outlineStrokeWidth,
+      },
+      path: [],
+    });
+  }
+  for (const d of headPaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "var(--arrow-outline, #000000)",
+        stroke: "var(--arrow-outline, #000000)",
+        "stroke-linejoin": "round",
+        "stroke-width": ARROW_OUTLINE_EXTRA,
+      },
+      path: [],
+    });
+  }
+  for (const d of shaftPaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "none",
         stroke: "var(--arrow-color, #f8fafc)",
-        "stroke-width": 2.2,
-        x1: startX,
-        x2: endX,
-        y1: startY,
-        y2: endY,
-      };
-      if (arrow.bidirectional) {
-        attrs["marker-start"] = `url(#${markerId})`;
-      }
-      children.push({ ":@": attrs, line: [] });
-    }
+        "stroke-width": ARROW_STROKE_WIDTH,
+      },
+      path: [],
+    });
+  }
+  for (const d of headPaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "var(--arrow-color, #f8fafc)",
+      },
+      path: [],
+    });
   }
   return children;
 }
