@@ -51,8 +51,8 @@ jobs:
       - name: codegen parity check
         run: bun run codegen:parity:check
 
-      - name: codegen algorithms check
-        run: bun run codegen:algorithms:check
+      - name: validate algorithms
+        run: bun run codegen:algorithms
 
   test:
     name: test

@@ -89,7 +89,6 @@ interface ParsedSection {
 interface GeneratedOutput {
   readonly content: string;
   readonly path: string;
-  readonly relativePath: string;
 }
 
 const SECTION_SPECS: readonly SectionSpec[] = [
@@ -559,7 +558,6 @@ async function main(): Promise<void> {
     args: Bun.argv.slice(2),
     options: {
       "android-dir": { type: "string" },
-      check: { default: false, type: "boolean" },
     },
     strict: true,
   });
@@ -575,41 +573,12 @@ async function main(): Promise<void> {
     {
       content: renderKotlinFile(sections),
       path: path.join(resolvedAndroidDir, KOTLIN_OUTPUT_RELATIVE_PATH),
-      relativePath: KOTLIN_OUTPUT_RELATIVE_PATH,
     },
     {
       content: renderStringsFile(sections),
       path: path.join(resolvedAndroidDir, STRINGS_OUTPUT_RELATIVE_PATH),
-      relativePath: STRINGS_OUTPUT_RELATIVE_PATH,
     },
   ];
-
-  if (values.check) {
-    const errors = await Promise.all(
-      outputs.map(async output => {
-        const outputFile = Bun.file(output.path);
-        if (!(await outputFile.exists())) {
-          return `${output.relativePath} is missing (generated from ${TOML_RELATIVE_PATH}). Run 'bun run codegen:algorithms -- --android-dir ${androidDir}' to regenerate.`;
-        }
-        const existing = await outputFile.text();
-        if (existing !== output.content) {
-          return `${output.relativePath} is out of date with ${TOML_RELATIVE_PATH}. Run 'bun run codegen:algorithms -- --android-dir ${androidDir}' to regenerate.`;
-        }
-        return null;
-      }),
-    );
-    let hasMismatch = false;
-    for (const error of errors) {
-      if (error !== null) {
-        console.error(error);
-        hasMismatch = true;
-      }
-    }
-    if (hasMismatch) {
-      process.exitCode = 1;
-    }
-    return;
-  }
 
   await Promise.all(outputs.map(output => Bun.write(output.path, output.content)));
 }

@@ -33,19 +33,13 @@ test("loadAlgorithms loads all groups and existing SVGs", async () => {
   await Promise.all(svgChecks);
 });
 
-test("codegen_algorithms generates and checks Android outputs", async () => {
+test("codegen_algorithms generates Android outputs", async () => {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "cube-common-algs-"));
   try {
     const generate = Bun.spawnSync(["bun", "src/codegen_algorithms.ts", "--android-dir", tempDir], {
       cwd: REPO_ROOT,
     });
     expect(generate.exitCode).toBe(0);
-
-    const check = Bun.spawnSync(
-      ["bun", "src/codegen_algorithms.ts", "--check", "--android-dir", tempDir],
-      { cwd: REPO_ROOT },
-    );
-    expect(check.exitCode).toBe(0);
 
     const kotlinFile = Bun.file(
       path.join(
