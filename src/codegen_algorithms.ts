@@ -13,11 +13,10 @@ const KOTLIN_OUTPUT_RELATIVE_PATH =
 const STRINGS_OUTPUT_RELATIVE_PATH = "app/src/main/res/values/strings_algorithms_cases.xml";
 
 const KOTLIN_GENERATED_HEADER =
-  '// GENERATED FILE — DO NOT EDIT DIRECTLY. Run "bun run codegen:algorithms" to regenerate.';
+  '// GENERATED FILE — DO NOT EDIT DIRECTLY. Run "bun run codegen:algorithms" and then "./gradlew spotlessApply" to regenerate.';
 const XML_GENERATED_COMMENT =
   '<!-- GENERATED FILE — DO NOT EDIT DIRECTLY. Run "bun run codegen:algorithms" to regenerate. -->';
 
-const PRINT_WIDTH = 100;
 const CASE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const NUMBER_PATTERN = /^\d+(?:\.\d+)?$/u;
@@ -470,73 +469,39 @@ function formatFloatLiteral(value: number): string {
   return `${value}f`;
 }
 
-function renderKotlinCollectionArg(
-  indent: string,
-  argName: string,
-  fnName: "listOf" | "setOf",
-  items: readonly string[],
-): string {
-  const inline = `${indent}${argName} = ${fnName}(${items.join(", ")}),`;
-  if (inline.length <= PRINT_WIDTH) {
-    return inline;
-  }
-  const brokenCall = `${indent}  ${fnName}(${items.join(", ")}),`;
-  if (brokenCall.length <= PRINT_WIDTH) {
-    return `${indent}${argName} =\n${brokenCall}`;
-  }
-  const renderedItems = items.map(item => `${indent}    ${item},`).join("\n");
-  return `${indent}${argName} =\n${indent}  ${fnName}(\n${renderedItems}\n${indent}  ),`;
-}
-
-function renderKotlinDiagram(diagram: ParsedDiagram, indent: string): string {
-  const innerIndent = `${indent}  `;
-  const argIndent = `${indent}    `;
+function renderKotlinDiagram(diagram: ParsedDiagram): string {
   if (diagram.kind === "oll") {
     const topItems = diagram.topYellow.map(cell => `StickerCell(${cell.row}, ${cell.col})`);
     const barItems = diagram.sideBars.map(bar => `SideBar(SideBarSide.${bar.side}, ${bar.index})`);
-    return [
-      `${indent}diagram =`,
-      `${innerIndent}AlgorithmDiagram.Oll(`,
-      renderKotlinCollectionArg(argIndent, "topYellow", "setOf", topItems),
-      renderKotlinCollectionArg(argIndent, "sideBars", "setOf", barItems),
-      `${innerIndent}),`,
-    ].join("\n");
+    return `AlgorithmDiagram.Oll(topYellow = setOf(${topItems.join(", ")}), sideBars = setOf(${barItems.join(", ")}))`;
   }
 
   const arrowItems = diagram.arrows.map(
     arrow =>
       `DiagramArrow(${formatFloatLiteral(arrow.startX)}, ${formatFloatLiteral(arrow.startY)}, ${formatFloatLiteral(arrow.endX)}, ${formatFloatLiteral(arrow.endY)}, bidirectional = ${arrow.bidirectional})`,
   );
-  return [
-    `${indent}diagram =`,
-    `${innerIndent}AlgorithmDiagram.Pll(`,
-    renderKotlinCollectionArg(argIndent, "arrows", "listOf", arrowItems),
-    `${innerIndent}),`,
-  ].join("\n");
+  return `AlgorithmDiagram.Pll(arrows = listOf(${arrowItems.join(", ")}))`;
 }
 
 function renderKotlinCase(entry: ParsedCase): string {
   const chunkItems = entry.chunks.map(chunk => escapeKotlinString(chunk));
   return [
-    "          AlgorithmCase(",
-    `            id = ${escapeKotlinString(entry.id)},`,
-    `            nameRes = R.string.${entry.resourceName},`,
-    renderKotlinCollectionArg("            ", "chunks", "listOf", chunkItems),
-    renderKotlinDiagram(entry.diagram, "            "),
-    "          ),",
+    "AlgorithmCase(",
+    `id = ${escapeKotlinString(entry.id)},`,
+    `nameRes = R.string.${entry.resourceName},`,
+    `chunks = listOf(${chunkItems.join(", ")}),`,
+    `diagram = ${renderKotlinDiagram(entry.diagram)},`,
+    "),",
   ].join("\n");
 }
 
 function renderKotlinSection(section: ParsedSection): string {
   const cases = section.cases.map(entry => renderKotlinCase(entry)).join("\n");
   return [
-    "    AlgorithmSection(",
-    `      id = ${section.sectionEnum},`,
-    "      cases =",
-    "        listOf(",
-    cases,
-    "        ),",
-    "    ),",
+    "AlgorithmSection(",
+    `id = ${section.sectionEnum},`,
+    `cases = listOf(\n${cases}\n),`,
+    "),",
   ].join("\n");
 }
 
@@ -548,10 +513,9 @@ package com.cubescrambler.app.ui.algorithms
 
 import com.cubescrambler.app.R
 
-internal val GeneratedAlgorithmSections: List<AlgorithmSection> =
-  listOf(
+internal val GeneratedAlgorithmSections: List<AlgorithmSection> = listOf(
 ${renderedSections}
-  )
+)
 `;
 }
 
