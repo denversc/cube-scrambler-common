@@ -544,6 +544,8 @@ const SVG_BUILDER = new XmlBuilder({
 });
 
 const STICKER_POSITIONS = [14, 32, 50] as const;
+const STICKER_CENTERS = [22, 40, 58] as const;
+const ARROW_ENDPOINT_INSET = 3;
 
 function buildOllRectNode(
   x: number,
@@ -645,22 +647,163 @@ function renderOllSvg(entry: TomlOllEntry): string {
   return `${xml.trimStart()}\n`;
 }
 
-async function loadOllSvgOutputs(resolvedWebDir: string): Promise<GeneratedOutput[]> {
+interface TomlPllEntry {
+  readonly diagram?: { readonly arrows?: unknown };
+  readonly id?: unknown;
+}
+
+function parseStickerCoordPair(raw: unknown, label: string): readonly [number, number] {
+  if (!Array.isArray(raw) || raw.length !== 2) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${label} must be a [row, col] pair`);
+  }
+  const [row, col] = raw as [unknown, unknown];
+  if (
+    typeof row !== "number" ||
+    !Number.isInteger(row) ||
+    row < 0 ||
+    row > 2 ||
+    typeof col !== "number" ||
+    !Number.isInteger(col) ||
+    col < 0 ||
+    col > 2
+  ) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${label} coordinates must be integers 0..2`);
+  }
+  return [row, col];
+}
+
+function renderPllSvg(entry: TomlPllEntry): string {
+  const id = entry.id;
+  if (typeof id !== "string" || !CASE_ID_PATTERN.test(id)) {
+    throw new Error(`${TOML_RELATIVE_PATH}: invalid PLL entry id ${JSON.stringify(id)}`);
+  }
+  if (entry.diagram === undefined) {
+    throw new Error(`${TOML_RELATIVE_PATH}: missing diagram for ${id}`);
+  }
+  const rawArrows = entry.diagram.arrows;
+  if (!Array.isArray(rawArrows) || rawArrows.length === 0) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${id} diagram.arrows must be a non-empty array`);
+  }
+
+  const arrows = rawArrows.map((rawArrow: unknown, index: number) => {
+    const label = `${id} diagram.arrows[${index}]`;
+    if (typeof rawArrow !== "object" || rawArrow === null || Array.isArray(rawArrow)) {
+      throw new Error(`${TOML_RELATIVE_PATH}: ${label} must be a table`);
+    }
+    const record = rawArrow as Record<string, unknown>;
+    const [fromRow, fromCol] = parseStickerCoordPair(record["from"], `${label}.from`);
+    const [toRow, toCol] = parseStickerCoordPair(record["to"], `${label}.to`);
+    const bidirectional = record["bidirectional"];
+    if (typeof bidirectional !== "boolean") {
+      throw new TypeError(`${TOML_RELATIVE_PATH}: ${label}.bidirectional must be a boolean`);
+    }
+    return { bidirectional, fromCol, fromRow, toCol, toRow };
+  });
+
+  const markerId = `arr-${id.replace(/^pll-/u, "")}`;
+  const hasBidirectional = arrows.some(arrow => arrow.bidirectional);
+  const children: Record<string, unknown>[] = [
+    {
+      defs: [
+        {
+          ":@": {
+            id: markerId,
+            markerHeight: 5,
+            markerWidth: 5,
+            orient: hasBidirectional ? "auto-start-reverse" : "auto",
+            refX: 5.25,
+            refY: 5,
+            viewBox: "0 0 10 10",
+          },
+          marker: [
+            {
+              ":@": {
+                d: "M 0 1 L 7.5 5 L 0 9 L 1.5 5 z",
+                fill: "var(--arrow-color, #f8fafc)",
+              },
+              path: [],
+            },
+          ],
+        },
+      ],
+    },
+    buildOllRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
+  ];
+
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      children.push(
+        buildOllRectNode(
+          STICKER_POSITIONS[col]!,
+          STICKER_POSITIONS[row]!,
+          16,
+          16,
+          2,
+          "var(--sticker-yellow, #facc15)",
+        ),
+      );
+    }
+  }
+
+  for (const arrow of arrows) {
+    const dx = Math.sign(arrow.toCol - arrow.fromCol) * ARROW_ENDPOINT_INSET;
+    const dy = Math.sign(arrow.toRow - arrow.fromRow) * ARROW_ENDPOINT_INSET;
+    const attrs: Record<string, unknown> = {
+      "marker-end": `url(#${markerId})`,
+      stroke: "var(--arrow-color, #f8fafc)",
+      "stroke-width": 3,
+      x1: STICKER_CENTERS[arrow.fromCol]! + dx,
+      x2: STICKER_CENTERS[arrow.toCol]! - dx,
+      y1: STICKER_CENTERS[arrow.fromRow]! + dy,
+      y2: STICKER_CENTERS[arrow.toRow]! - dy,
+    };
+    if (arrow.bidirectional) {
+      attrs["marker-start"] = `url(#${markerId})`;
+    }
+    children.push({ ":@": attrs, line: [] });
+  }
+
+  const xml = SVG_BUILDER.build([
+    {
+      ":@": {
+        "aria-hidden": "true",
+        class: "case-diagram",
+        viewBox: "0 0 80 80",
+        xmlns: "http://www.w3.org/2000/svg",
+      },
+      svg: children,
+    },
+  ]);
+  return `${xml.trimStart()}\n`;
+}
+
+async function loadWebSvgOutputs(resolvedWebDir: string): Promise<GeneratedOutput[]> {
   const rawToml = await Bun.file(TOML_PATH).text();
   const parsed = Bun.TOML.parse(rawToml) as {
     oll?: {
       corners?: TomlOllEntry[];
       edges?: TomlOllEntry[];
     };
+    pll?: {
+      corners?: TomlPllEntry[];
+      edges?: TomlPllEntry[];
+    };
   };
   const ollEntries = [...(parsed.oll?.edges ?? []), ...(parsed.oll?.corners ?? [])];
-  if (ollEntries.length === 0) {
-    throw new Error(`${TOML_RELATIVE_PATH}: no OLL entries found`);
+  const pllEntries = [...(parsed.pll?.corners ?? []), ...(parsed.pll?.edges ?? [])];
+  if (ollEntries.length === 0 || pllEntries.length === 0) {
+    throw new Error(`${TOML_RELATIVE_PATH}: expected both OLL and PLL entries`);
   }
-  return ollEntries.map(entry => ({
-    content: renderOllSvg(entry),
-    path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, `${String(entry.id)}.svg`),
-  }));
+  return [
+    ...ollEntries.map(entry => ({
+      content: renderOllSvg(entry),
+      path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, `${String(entry.id)}.svg`),
+    })),
+    ...pllEntries.map(entry => ({
+      content: renderPllSvg(entry),
+      path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, `${String(entry.id)}.svg`),
+    })),
+  ];
 }
 
 async function main(): Promise<void> {
@@ -694,7 +837,7 @@ async function main(): Promise<void> {
   const webDir = values["web-dir"];
   if (webDir !== undefined) {
     const resolvedWebDir = path.resolve(webDir);
-    outputs.push(...(await loadOllSvgOutputs(resolvedWebDir)));
+    outputs.push(...(await loadWebSvgOutputs(resolvedWebDir)));
   }
 
   if (outputs.length === 0) {
