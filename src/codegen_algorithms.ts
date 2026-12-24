@@ -583,27 +583,29 @@ function buildSideBarRectNode(spec: string): Record<string, unknown> {
   }
 }
 
-async function renderOllDotSvg(): Promise<string> {
-  const rawToml = await Bun.file(TOML_PATH).text();
-  const parsed = Bun.TOML.parse(rawToml) as {
-    oll?: {
-      edges?: { diagram?: { side_bars?: unknown; top?: unknown }; id?: unknown }[];
-    };
-  };
-  const ollDot = parsed.oll?.edges?.find(entry => entry.id === "oll-dot");
-  if (ollDot?.diagram === undefined) {
-    throw new Error(`${TOML_RELATIVE_PATH}: missing oll-dot entry with diagram`);
+interface TomlOllEntry {
+  readonly diagram?: { readonly side_bars?: unknown; readonly top?: unknown };
+  readonly id?: unknown;
+}
+
+function renderOllSvg(entry: TomlOllEntry): string {
+  const id = entry.id;
+  if (typeof id !== "string" || !CASE_ID_PATTERN.test(id)) {
+    throw new Error(`${TOML_RELATIVE_PATH}: invalid OLL entry id ${JSON.stringify(id)}`);
   }
-  const { side_bars: rawSideBars, top: rawTop } = ollDot.diagram;
+  if (entry.diagram === undefined) {
+    throw new Error(`${TOML_RELATIVE_PATH}: missing diagram for ${id}`);
+  }
+  const { side_bars: rawSideBars, top: rawTop } = entry.diagram;
   if (
     !Array.isArray(rawTop) ||
     rawTop.length !== 3 ||
     !rawTop.every(row => typeof row === "string" && row.length === 3)
   ) {
-    throw new Error(`${TOML_RELATIVE_PATH}: oll-dot diagram.top must be 3 strings of length 3`);
+    throw new Error(`${TOML_RELATIVE_PATH}: ${id} diagram.top must be 3 strings of length 3`);
   }
   if (!Array.isArray(rawSideBars) || !rawSideBars.every(bar => typeof bar === "string")) {
-    throw new Error(`${TOML_RELATIVE_PATH}: oll-dot diagram.side_bars must be a string array`);
+    throw new Error(`${TOML_RELATIVE_PATH}: ${id} diagram.side_bars must be a string array`);
   }
 
   const children: Record<string, unknown>[] = [
@@ -616,7 +618,7 @@ async function renderOllDotSvg(): Promise<string> {
       const ch = rowPattern[col];
       if (ch !== "Y" && ch !== ".") {
         throw new Error(
-          `${TOML_RELATIVE_PATH}: oll-dot diagram.top[${row}][${col}] must be "Y" or "."`,
+          `${TOML_RELATIVE_PATH}: ${id} diagram.top[${row}][${col}] must be "Y" or "."`,
         );
       }
       const fill = ch === "Y" ? "var(--sticker-yellow, #facc15)" : "var(--sticker-off, #9aa4b2)";
@@ -641,6 +643,24 @@ async function renderOllDotSvg(): Promise<string> {
     },
   ]);
   return `${xml.trimStart()}\n`;
+}
+
+async function loadOllSvgOutputs(resolvedWebDir: string): Promise<GeneratedOutput[]> {
+  const rawToml = await Bun.file(TOML_PATH).text();
+  const parsed = Bun.TOML.parse(rawToml) as {
+    oll?: {
+      corners?: TomlOllEntry[];
+      edges?: TomlOllEntry[];
+    };
+  };
+  const ollEntries = [...(parsed.oll?.edges ?? []), ...(parsed.oll?.corners ?? [])];
+  if (ollEntries.length === 0) {
+    throw new Error(`${TOML_RELATIVE_PATH}: no OLL entries found`);
+  }
+  return ollEntries.map(entry => ({
+    content: renderOllSvg(entry),
+    path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, `${String(entry.id)}.svg`),
+  }));
 }
 
 async function main(): Promise<void> {
@@ -674,10 +694,7 @@ async function main(): Promise<void> {
   const webDir = values["web-dir"];
   if (webDir !== undefined) {
     const resolvedWebDir = path.resolve(webDir);
-    outputs.push({
-      content: await renderOllDotSvg(),
-      path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, "oll-dot.svg"),
-    });
+    outputs.push(...(await loadOllSvgOutputs(resolvedWebDir)));
   }
 
   if (outputs.length === 0) {
