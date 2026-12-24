@@ -471,7 +471,7 @@ function renderVectorDrawable(entry: ParsedCase): string {
         ":@": {
           "android:pathData": d,
           "android:strokeColor": "@color/alg_arrow_outline",
-          "android:strokeWidth": ARROW_STROKE_WIDTH + ARROW_OUTLINE_EXTRA,
+          "android:strokeWidth": formatCoord(ARROW_STROKE_WIDTH + ARROW_OUTLINE_EXTRA),
         },
         path: [],
       });
