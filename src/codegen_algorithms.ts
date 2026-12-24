@@ -409,8 +409,10 @@ function renderVectorDrawable(entry: ParsedCase): string {
       }
     }
 
+    const shaftOutlinePaths: string[] = [];
     const shaftPaths: string[] = [];
     const headPaths: string[] = [];
+    const outlineCap = ARROW_OUTLINE_EXTRA / 2;
     const hasCycleCurve = entry.diagram.arrows.some(
       arrow =>
         !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
@@ -435,6 +437,14 @@ function renderVectorDrawable(entry: ParsedCase): string {
           : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
         const controlX = startFromSide ? arrow.startX : arrow.endX;
         const controlY = startFromSide ? arrow.endY : arrow.startY;
+        const tdx = controlX - startX;
+        const tdy = controlY - startY;
+        const tlen = Math.hypot(tdx, tdy);
+        const capX = startX - (tdx / tlen) * outlineCap;
+        const capY = startY - (tdy / tlen) * outlineCap;
+        shaftOutlinePaths.push(
+          `M ${formatCoord(capX)} ${formatCoord(capY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
+        );
         shaftPaths.push(
           `M ${formatCoord(startX)} ${formatCoord(startY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
         );
@@ -445,8 +455,10 @@ function renderVectorDrawable(entry: ParsedCase): string {
         const dx = arrow.endX - arrow.startX;
         const dy = arrow.endY - arrow.startY;
         const len = Math.hypot(dx, dy);
-        const tipInsetX = (dx / len) * ARROWHEAD_TIP_OFFSET;
-        const tipInsetY = (dy / len) * ARROWHEAD_TIP_OFFSET;
+        const ux = dx / len;
+        const uy = dy / len;
+        const tipInsetX = ux * ARROWHEAD_TIP_OFFSET;
+        const tipInsetY = uy * ARROWHEAD_TIP_OFFSET;
         const startX = isCycleHorizontal
           ? arrow.startX + Math.sign(dx) * CURVE_ENDPOINT_OFFSET
           : arrow.bidirectional
@@ -455,6 +467,11 @@ function renderVectorDrawable(entry: ParsedCase): string {
         const startY = arrow.bidirectional ? arrow.startY + tipInsetY : arrow.startY;
         const endX = arrow.endX - tipInsetX;
         const endY = arrow.endY - tipInsetY;
+        const capX = arrow.bidirectional ? startX : startX - ux * outlineCap;
+        const capY = arrow.bidirectional ? startY : startY - uy * outlineCap;
+        shaftOutlinePaths.push(
+          `M ${formatCoord(capX)} ${formatCoord(capY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
+        );
         shaftPaths.push(
           `M ${formatCoord(startX)} ${formatCoord(startY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
         );
@@ -466,7 +483,7 @@ function renderVectorDrawable(entry: ParsedCase): string {
     }
 
     // Draw all black outlines first, then all white fills on top so arrows merge cleanly.
-    for (const d of shaftPaths) {
+    for (const d of shaftOutlinePaths) {
       children.push({
         ":@": {
           "android:pathData": d,
