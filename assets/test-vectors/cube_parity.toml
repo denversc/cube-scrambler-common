@@ -1,0 +1,258 @@
+# Cross-platform Rubik's cube engine parity test vectors (TypeScript <-> Kotlin).
+# Sticker order: Front (0..8), Back (9..17), Right (18..26), Left (27..35), Up (36..44), Down (45..53).
+# Color codes: G=Green, B=Blue, R=Red, O=Orange, W=White, Y=Yellow.
+
+[[vectors]]
+name = "solved"
+moves = []
+stickers = "GGGGGGGGGBBBBBBBBBRRRRRRRRROOOOOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-R"
+moves = ["R"]
+stickers = "GGYGGYGGYWBBWBBWBBRRRRRRRRROOOOOOOOOWWGWWGWWGYYBYYBYYB"
+
+[[vectors]]
+name = "move-R-prime"
+moves = ["R'"]
+stickers = "GGWGGWGGWYBBYBBYBBRRRRRRRRROOOOOOOOOWWBWWBWWBYYGYYGYYG"
+
+[[vectors]]
+name = "move-R2"
+moves = ["R2"]
+stickers = "GGBGGBGGBGBBGBBGBBRRRRRRRRROOOOOOOOOWWYWWYWWYYYWYYWYYW"
+
+[[vectors]]
+name = "move-L"
+moves = ["L"]
+stickers = "WGGWGGWGGBBYBBYBBYRRRRRRRRROOOOOOOOOBWWBWWBWWGYYGYYGYY"
+
+[[vectors]]
+name = "move-L-prime"
+moves = ["L'"]
+stickers = "YGGYGGYGGBBWBBWBBWRRRRRRRRROOOOOOOOOGWWGWWGWWBYYBYYBYY"
+
+[[vectors]]
+name = "move-L2"
+moves = ["L2"]
+stickers = "BGGBGGBGGBBGBBGBBGRRRRRRRRROOOOOOOOOYWWYWWYWWWYYWYYWYY"
+
+[[vectors]]
+name = "move-F"
+moves = ["F"]
+stickers = "GGGGGGGGGBBBBBBBBBWRRWRRWRROOYOOYOOYWWWWWWOOORRRYYYYYY"
+
+[[vectors]]
+name = "move-F-prime"
+moves = ["F'"]
+stickers = "GGGGGGGGGBBBBBBBBBYRRYRRYRROOWOOWOOWWWWWWWRRROOOYYYYYY"
+
+[[vectors]]
+name = "move-F2"
+moves = ["F2"]
+stickers = "GGGGGGGGGBBBBBBBBBORRORRORROOROOROORWWWWWWYYYWWWYYYYYY"
+
+[[vectors]]
+name = "move-B"
+moves = ["B"]
+stickers = "GGGGGGGGGBBBBBBBBBRRYRRYRRYWOOWOOWOORRRWWWWWWYYYYYYOOO"
+
+[[vectors]]
+name = "move-B-prime"
+moves = ["B'"]
+stickers = "GGGGGGGGGBBBBBBBBBRRWRRWRRWYOOYOOYOOOOOWWWWWWYYYYYYRRR"
+
+[[vectors]]
+name = "move-B2"
+moves = ["B2"]
+stickers = "GGGGGGGGGBBBBBBBBBRRORRORROROOROOROOYYYWWWWWWYYYYYYWWW"
+
+[[vectors]]
+name = "move-U"
+moves = ["U"]
+stickers = "RRRGGGGGGOOOBBBBBBBBBRRRRRRGGGOOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-U-prime"
+moves = ["U'"]
+stickers = "OOOGGGGGGRRRBBBBBBGGGRRRRRRBBBOOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-U2"
+moves = ["U2"]
+stickers = "BBBGGGGGGGGGBBBBBBOOORRRRRRRRROOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-D"
+moves = ["D"]
+stickers = "GGGGGGOOOBBBBBBRRRRRRRRRGGGOOOOOOBBBWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-D-prime"
+moves = ["D'"]
+stickers = "GGGGGGRRRBBBBBBOOORRRRRRBBBOOOOOOGGGWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-D2"
+moves = ["D2"]
+stickers = "GGGGGGBBBBBBBBBGGGRRRRRROOOOOOOOORRRWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-M"
+moves = ["M"]
+stickers = "GWGGWGGWGBYBBYBBYBRRRRRRRRROOOOOOOOOWBWWBWWBWYGYYGYYGY"
+
+[[vectors]]
+name = "move-M-prime"
+moves = ["M'"]
+stickers = "GYGGYGGYGBWBBWBBWBRRRRRRRRROOOOOOOOOWGWWGWWGWYBYYBYYBY"
+
+[[vectors]]
+name = "move-M2"
+moves = ["M2"]
+stickers = "GBGGBGGBGBGBBGBBGBRRRRRRRRROOOOOOOOOWYWWYWWYWYWYYWYYWY"
+
+[[vectors]]
+name = "move-E"
+moves = ["E"]
+stickers = "GGGOOOGGGBBBRRRBBBRRRGGGRRROOOBBBOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-E-prime"
+moves = ["E'"]
+stickers = "GGGRRRGGGBBBOOOBBBRRRBBBRRROOOGGGOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-E2"
+moves = ["E2"]
+stickers = "GGGBBBGGGBBBGGGBBBRRROOORRROOORRROOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-S"
+moves = ["S"]
+stickers = "GGGGGGGGGBBBBBBBBBRWRRWRRWROYOOYOOYOWWWOOOWWWYYYRRRYYY"
+
+[[vectors]]
+name = "move-S-prime"
+moves = ["S'"]
+stickers = "GGGGGGGGGBBBBBBBBBRYRRYRRYROWOOWOOWOWWWRRRWWWYYYOOOYYY"
+
+[[vectors]]
+name = "move-S2"
+moves = ["S2"]
+stickers = "GGGGGGGGGBBBBBBBBBRORRORROROROOROOROWWWYYYWWWYYYWWWYYY"
+
+[[vectors]]
+name = "move-x"
+moves = ["x"]
+stickers = "YYYYYYYYYWWWWWWWWWRRRRRRRRROOOOOOOOOGGGGGGGGGBBBBBBBBB"
+
+[[vectors]]
+name = "move-x-prime"
+moves = ["x'"]
+stickers = "WWWWWWWWWYYYYYYYYYRRRRRRRRROOOOOOOOOBBBBBBBBBGGGGGGGGG"
+
+[[vectors]]
+name = "move-x2"
+moves = ["x2"]
+stickers = "BBBBBBBBBGGGGGGGGGRRRRRRRRROOOOOOOOOYYYYYYYYYWWWWWWWWW"
+
+[[vectors]]
+name = "move-y"
+moves = ["y"]
+stickers = "RRRRRRRRROOOOOOOOOBBBBBBBBBGGGGGGGGGWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-y-prime"
+moves = ["y'"]
+stickers = "OOOOOOOOORRRRRRRRRGGGGGGGGGBBBBBBBBBWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-y2"
+moves = ["y2"]
+stickers = "BBBBBBBBBGGGGGGGGGOOOOOOOOORRRRRRRRRWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "move-z"
+moves = ["z"]
+stickers = "GGGGGGGGGBBBBBBBBBWWWWWWWWWYYYYYYYYYOOOOOOOOORRRRRRRRR"
+
+[[vectors]]
+name = "move-z-prime"
+moves = ["z'"]
+stickers = "GGGGGGGGGBBBBBBBBBYYYYYYYYYWWWWWWWWWRRRRRRRRROOOOOOOOO"
+
+[[vectors]]
+name = "move-z2"
+moves = ["z2"]
+stickers = "GGGGGGGGGBBBBBBBBBOOOOOOOOORRRRRRRRRYYYYYYYYYWWWWWWWWW"
+
+[[vectors]]
+name = "sexy-move"
+moves = ["R", "U", "R'", "U'"]
+stickers = "GGYGGWGGGBRRBBBBBBRRWBRRWRRBOOOOOOOOWWOWWGWWGYYRYYYYYY"
+
+[[vectors]]
+name = "sune"
+moves = ["R", "U", "R'", "U", "R", "U2", "R'"]
+stickers = "WGOGGGGGGGRRBBBBBBWOORRRRRRWBBOOOOOOGWWWWWRWBYYYYYYYYY"
+
+[[vectors]]
+name = "t-perm"
+moves = ["R", "U", "R'", "U'", "R'", "F", "R2", "U'", "R'", "U'", "R", "U", "R'", "F'"]
+stickers = "GGRGGGGGGRBBBBBBBBBOGRRRRRROROOOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "y-perm"
+moves = ["F", "R", "U'", "R'", "U'", "R", "U", "R'", "F'", "R", "U", "R'", "U'", "R'", "F", "R", "F'"]
+stickers = "GGBGGGGGGBOGBBBBBBORRRRRRRRRBOOOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "superflip"
+moves = ["U", "R2", "F", "B", "R", "B2", "R", "U2", "L", "B2", "R", "U'", "D'", "R2", "F", "R'", "L", "B2", "U2", "F2"]
+stickers = "GWGOGRGYGBWBRBOBYBRWRGRBRYROWOBOGOYOWBWOWRWGWYGYOYRYBY"
+
+[[vectors]]
+name = "all-slices"
+moves = ["M", "E", "S", "M'", "E'", "S'", "M2", "E2", "S2"]
+stickers = "GBGBBBGBGBGBGGGBGBROROROROROROROROROWYWYYYWYWYWYWWWYWY"
+
+[[vectors]]
+name = "all-rotations"
+moves = ["x", "y", "z", "x'", "y'", "z'", "x2", "y2", "z2"]
+stickers = "BBBBBBBBBGGGGGGGGGRRRRRRRRROOOOOOOOOYYYYYYYYYWWWWWWWWW"
+
+[[vectors]]
+name = "mixed-slices-and-rotations"
+moves = ["R", "M", "U", "E", "F", "S", "x", "L'", "y'", "D2", "z"]
+stickers = "RGBYGBBWOGBGGBYGBYRORRORYORWYWORROOOOWYGYBBWYWRBWWGGYW"
+
+[[vectors]]
+name = "roundtrip-to-solved"
+moves = ["R", "U'", "M", "F2", "x", "E'", "L", "D", "y2", "S'", "S", "y2", "D'", "L'", "E", "x'", "F2", "M'", "U", "R'"]
+stickers = "GGGGGGGGGBBBBBBBBBRRRRRRRRROOOOOOOOOWWWWWWWWWYYYYYYYYY"
+
+[[vectors]]
+name = "scramble-25-1"
+moves = ["B", "F'", "R'", "L", "B2", "L", "D2", "U'", "L2", "F", "D'", "R'", "B'", "R", "U2", "F'", "L2", "U2", "B'", "U", "B'", "D2", "R'", "D2", "U2"]
+stickers = "YOWBGWBBOBWWRBYWROBGYBRGGBGOGGOOOYWWGRRYWWRGORRYOYYBYR"
+
+[[vectors]]
+name = "scramble-25-2"
+moves = ["F2", "D'", "U'", "L'", "D2", "U'", "F", "D2", "U'", "B", "D'", "B'", "D2", "B'", "D", "U2", "B'", "R2", "B2", "L'", "B2", "R'", "F'", "R'", "D'"]
+stickers = "WOROGGOBRYBWRBRRGYWGBWRWWOGBYGYOBRRYOYOOWYOGGGWBBYWBRY"
+
+[[vectors]]
+name = "scramble-25-3"
+moves = ["F'", "R'", "L2", "F'", "B2", "R'", "B'", "D2", "R'", "F'", "U2", "F", "B2", "D'", "L", "B", "U2", "R", "F", "R'", "D'", "B", "D", "R2", "U"]
+stickers = "RWYRGRYWGWOWYBWYYRGOOGRROORRBGROBBBOBYBYWGWBOBGWOYWYGG"
+
+[[vectors]]
+name = "scramble-25-4"
+moves = ["L2", "F", "L2", "R'", "B", "F'", "R'", "B'", "R'", "F'", "U", "L'", "U", "R2", "L2", "F2", "D'", "B2", "R2", "L'", "D2", "B2", "F'", "L2", "B"]
+stickers = "YYWYGRWWRWGBRBOYBYBGRWRYWOGYRGWOBRROOYGBWWROOGBBGYGBOO"
+
+[[vectors]]
+name = "scramble-25-5"
+moves = ["L'", "D'", "U2", "L'", "U'", "D2", "B", "D2", "R'", "D'", "L2", "D", "B", "R", "F'", "L", "R", "D", "B'", "U2", "D2", "B'", "D'", "F'", "D'"]
+stickers = "OOBWGYYYBRYGGBYGWGORWGRRYORWWYOOORRGORBGWBBBWOBRWYGYBW"

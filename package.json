@@ -1,0 +1,46 @@
+{
+  "name": "cube-scrambler-common",
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "homepage": "https://github.com/denversc/cube-scrambler-common",
+  "bugs": {
+    "url": "https://github.com/denversc/cube-scrambler-common/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/denversc/cube-scrambler-common.git"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "codegen:parity": "bun src/codegen_parity_vectors.ts",
+    "codegen:parity:check": "bun src/codegen_parity_vectors.ts --check",
+    "codegen:algorithms": "bun src/codegen_algorithms.ts",
+    "codegen:algorithms:check": "bun src/codegen_algorithms.ts --check",
+    "lint": "bun lint --no-script --fix",
+    "lint:check": "bun lint --no-script",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    "test": "bun test",
+    "check": "bun check --no-script"
+  },
+  "prettier": {
+    "endOfLine": "lf",
+    "arrowParens": "avoid",
+    "printWidth": 100,
+    "proseWrap": "always",
+    "quoteProps": "preserve",
+    "singleQuote": false,
+    "trailingComma": "all"
+  },
+  "dependencies": {
+    "chalk": "^6.0.1",
+    "signale": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@types/signale": "^1.4.7"
+  }
+}

@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="case-diagram" viewBox="0 0 80 80" aria-hidden="true">
+    <defs>
+      <marker
+        id="arr-ub"
+        viewBox="0 0 10 10"
+        refX="5.25"
+        refY="5"
+        markerWidth="5"
+        markerHeight="5"
+        orient="auto"
+      >
+        <path d="M 0 1 L 7.5 5 L 0 9 L 1.5 5 z" fill="var(--arrow-color, #f8fafc)" />
+      </marker>
+    </defs>
+    <rect x="10" y="10" width="60" height="60" rx="6" fill="var(--cube-frame, #1f2328)" />
+    <rect
+      x="14"
+      y="14"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="32"
+      y="14"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="50"
+      y="14"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="14"
+      y="32"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="32"
+      y="32"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="50"
+      y="32"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="14"
+      y="50"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="32"
+      y="50"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="50"
+      y="50"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <line
+      x1="55"
+      y1="40"
+      x2="25"
+      y2="40"
+      stroke="var(--arrow-color, #f8fafc)"
+      stroke-width="3"
+      marker-end="url(#arr-ub)"
+    />
+    <line
+      x1="22"
+      y1="43"
+      x2="37"
+      y2="58"
+      stroke="var(--arrow-color, #f8fafc)"
+      stroke-width="3"
+      marker-end="url(#arr-ub)"
+    />
+    <line
+      x1="43"
+      y1="58"
+      x2="58"
+      y2="43"
+      stroke="var(--arrow-color, #f8fafc)"
+      stroke-width="3"
+      marker-end="url(#arr-ub)"
+    />
+</svg>

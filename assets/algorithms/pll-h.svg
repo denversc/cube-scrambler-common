@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="case-diagram" viewBox="0 0 80 80" aria-hidden="true">
+    <defs>
+      <marker
+        id="arr-h"
+        viewBox="0 0 10 10"
+        refX="5.25"
+        refY="5"
+        markerWidth="5"
+        markerHeight="5"
+        orient="auto-start-reverse"
+      >
+        <path d="M 0 1 L 7.5 5 L 0 9 L 1.5 5 z" fill="var(--arrow-color, #f8fafc)" />
+      </marker>
+    </defs>
+    <rect x="10" y="10" width="60" height="60" rx="6" fill="var(--cube-frame, #1f2328)" />
+    <rect
+      x="14"
+      y="14"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="32"
+      y="14"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="50"
+      y="14"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="14"
+      y="32"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="32"
+      y="32"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="50"
+      y="32"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="14"
+      y="50"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="32"
+      y="50"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <rect
+      x="50"
+      y="50"
+      width="16"
+      height="16"
+      rx="2"
+      fill="var(--sticker-yellow, #facc15)"
+    />
+    <line
+      x1="22"
+      y1="40"
+      x2="58"
+      y2="40"
+      stroke="var(--arrow-color, #f8fafc)"
+      stroke-width="3"
+      marker-start="url(#arr-h)"
+      marker-end="url(#arr-h)"
+    />
+    <line
+      x1="40"
+      y1="22"
+      x2="40"
+      y2="58"
+      stroke="var(--arrow-color, #f8fafc)"
+      stroke-width="3"
+      marker-start="url(#arr-h)"
+      marker-end="url(#arr-h)"
+    />
+</svg>

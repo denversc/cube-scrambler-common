@@ -1,0 +1,53 @@
+[lint]
+typeAware = true
+ignorePatterns = ["build/", "gh-pages/", "node_modules/"]
+
+[lint.categories]
+correctness = "error"
+suspicious = "error"
+pedantic = "error"
+perf = "error"
+nursery = "error"
+
+[lint.rules]
+# Preserved overrides from the previous eslint.config.ts
+"@typescript-eslint/no-non-null-assertion" = "off"
+"@typescript-eslint/no-unnecessary-condition" = ["error", { allowConstantLoopConditions = "only-allowed-literals" }]
+"@typescript-eslint/restrict-template-expressions" = ["error", { allowNumber = true }]
+"unicorn/consistent-function-scoping" = "off"
+"unicorn/filename-case" = ["error", { case = "snakeCase" }]
+"unicorn/number-literal-case" = "off"
+"unicorn/numeric-separators-style" = "off"
+
+# Disable noisy or redundant rules from suspicious/pedantic categories
+"@typescript-eslint/consistent-return" = "off" # TypeScript already enforces exhaustive switch returns
+"@typescript-eslint/no-redeclare" = "off" # Idiomatic TS value+type declaration merging
+"@typescript-eslint/no-unsafe-type-assertion" = "off" # Not in strictTypeChecked; repo uses intentional narrowing
+"@typescript-eslint/prefer-readonly-parameter-types" = "off" # Viral readonly annotations across DOM/API types
+"max-classes-per-file" = "off"
+"max-lines" = "off"
+"max-lines-per-function" = "off"
+"no-inline-comments" = "off"
+"no-underscore-dangle" = "off"
+
+# Configure vitest rules for this repo's conventions
+"vitest/expect-expect" = ["error", { assertFunctionNames = ["expect", "expectTypeOf", "assert", "assertType", "assert*"] }]
+"vitest/no-conditional-in-test" = "off"
+"vitest/valid-expect" = ["error", { maxArgs = 2 }]
+
+# Extra high-signal built-in rules from style/restriction
+"@typescript-eslint/array-type" = "error"
+"@typescript-eslint/method-signature-style" = "error"
+"@typescript-eslint/no-import-type-side-effects" = "error"
+"@typescript-eslint/prefer-function-type" = "error"
+"@typescript-eslint/prefer-readonly" = "error"
+"arrow-body-style" = "error"
+"curly" = "error"
+"default-case" = "error"
+"guard-for-in" = "error"
+"prefer-template" = "error"
+"unicorn/prefer-number-properties" = "error"
+
+[[lint.overrides]]
+files = ["test/**/*.ts"]
+rules = { "@typescript-eslint/restrict-template-expressions" = "off", "unicorn/no-null" = "off" }

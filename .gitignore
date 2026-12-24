@@ -1,0 +1,4 @@
+.DS_Store
+/.agents/rules/local-*
+/node_modules/
+/worktrees/

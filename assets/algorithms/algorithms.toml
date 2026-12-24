@@ -1,0 +1,84 @@
+# 2-Look OLL and 2-Look PLL algorithm definitions.
+# Entry order within each array of tables is the display order in algorithms.html.
+# `svg` omits the `.svg` extension and resolves relative to this directory.
+# `chunks` groups moves into unbreakable trigger units when wrapping on narrow screens.
+
+[[oll.edges]]
+name = "Dot"
+svg = "oll-dot"
+chunks = ["F R U R' U' F'", "f R U R' U' f'"]
+
+[[oll.edges]]
+name = "Line"
+svg = "oll-line"
+chunks = ["F R U R' U' F'"]
+
+[[oll.edges]]
+name = "L-Shape"
+svg = "oll-l-shape"
+chunks = ["f R U R' U' f'"]
+
+[[oll.corners]]
+name = "Sune"
+svg = "oll-sune"
+chunks = ["R U R' U", "R U2 R'"]
+
+[[oll.corners]]
+name = "Antisune"
+svg = "oll-antisune"
+chunks = ["R U2 R' U'", "R U' R'"]
+
+[[oll.corners]]
+name = "H"
+svg = "oll-h"
+chunks = ["R U R' U", "R U' R' U", "R U2 R'"]
+
+[[oll.corners]]
+name = "Pi"
+svg = "oll-pi"
+chunks = ["R U2 R2 U'", "R2 U' R2 U2 R"]
+
+[[oll.corners]]
+name = "L"
+svg = "oll-l"
+chunks = ["F R' F'", "r U R U' r'"]
+
+[[oll.corners]]
+name = "T"
+svg = "oll-t"
+chunks = ["r U R' U' r'", "F R F'"]
+
+[[oll.corners]]
+name = "U"
+svg = "oll-u"
+chunks = ["R2 D R' U2", "R D' R' U2 R'"]
+
+[[pll.corners]]
+name = "T Perm"
+svg = "pll-t"
+chunks = ["R U R' U'", "R' F R2 U' R' U'", "R U R' F'"]
+
+[[pll.corners]]
+name = "Y Perm"
+svg = "pll-y"
+chunks = ["F R U' R' U'", "R U R' F'", "R U R' U'", "R' F R F'"]
+
+[[pll.edges]]
+name = "Ua Perm"
+svg = "pll-ua"
+chunks = ["R2 U R U", "R' U' R' U'", "R' U R'"]
+
+[[pll.edges]]
+name = "Ub Perm"
+svg = "pll-ub"
+chunks = ["R U' R U", "R U R U'", "R' U' R2"]
+
+[[pll.edges]]
+name = "H Perm"
+svg = "pll-h"
+chunks = ["M2 U M2", "U2 M2 U M2"]
+
+[[pll.edges]]
+name = "Z Perm"
+svg = "pll-z"
+chunks = ["M' U M2 U", "M2 U M'", "U2 M2"]
