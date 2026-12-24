@@ -29,6 +29,7 @@ const CASE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
+const SIDE_BAR_OUTLINE_WIDTH = 2;
 const CURVE_ENDPOINT_OFFSET = 5;
 const ARROW_STROKE_WIDTH = 2.2;
 const ARROW_OUTLINE_EXTRA = 1.6;
@@ -410,15 +411,33 @@ function buildPllArrowPaths(diagram: Extract<ParsedDiagram, { kind: "pll" }>): {
 }
 
 function renderVectorDrawable(entry: ParsedCase): string {
-  const children: Record<string, unknown>[] = [
-    {
-      ":@": {
-        "android:fillColor": "@color/alg_cube_frame",
-        "android:pathData": roundedRectPathData(10, 10, 60, 60, 6),
-      },
-      path: [],
+  const children: Record<string, unknown>[] = [];
+  if (entry.diagram.kind === "oll") {
+    // Draw gray backing behind the black cube frame so only the protruding half shows a border.
+    for (const bar of entry.diagram.sideBars) {
+      const [bx, by, bw, bh] = sideBarRect(bar);
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_sticker_off",
+          "android:pathData": roundedRectPathData(
+            bx - SIDE_BAR_OUTLINE_WIDTH,
+            by - SIDE_BAR_OUTLINE_WIDTH,
+            bw + SIDE_BAR_OUTLINE_WIDTH * 2,
+            bh + SIDE_BAR_OUTLINE_WIDTH * 2,
+            2 + SIDE_BAR_OUTLINE_WIDTH,
+          ),
+        },
+        path: [],
+      });
+    }
+  }
+  children.push({
+    ":@": {
+      "android:fillColor": "@color/alg_cube_frame",
+      "android:pathData": roundedRectPathData(10, 10, 60, 60, 6),
     },
-  ];
+    path: [],
+  });
 
   if (entry.diagram.kind === "oll") {
     const yellowSet = new Set(entry.diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
@@ -572,9 +591,22 @@ function buildOllSvgChildren(
   diagram: Extract<ParsedDiagram, { kind: "oll" }>,
 ): Record<string, unknown>[] {
   const yellowSet = new Set(diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
-  const children: Record<string, unknown>[] = [
-    buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
-  ];
+  const children: Record<string, unknown>[] = [];
+  // Draw gray backing behind the black cube frame so only the protruding half shows a border.
+  for (const bar of diagram.sideBars) {
+    const [x, y, width, height] = sideBarRect(bar);
+    children.push(
+      buildRectNode(
+        x - SIDE_BAR_OUTLINE_WIDTH,
+        y - SIDE_BAR_OUTLINE_WIDTH,
+        width + SIDE_BAR_OUTLINE_WIDTH * 2,
+        height + SIDE_BAR_OUTLINE_WIDTH * 2,
+        2 + SIDE_BAR_OUTLINE_WIDTH,
+        "var(--sticker-off, #9aa4b2)",
+      ),
+    );
+  }
+  children.push(buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"));
   for (let row = 0; row < 3; row += 1) {
     for (let col = 0; col < 3; col += 1) {
       const fill = yellowSet.has(`${row},${col}`)
