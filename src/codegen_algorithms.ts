@@ -447,7 +447,7 @@ function renderVectorDrawable(entry: ParsedCase): string {
       children.push({
         ":@": {
           "android:fillColor": "@color/alg_sticker_yellow",
-          "android:pathData": roundedRectPathData(bx, by, bw, bh, 1.5),
+          "android:pathData": roundedRectPathData(bx, by, bw, bh, 2),
         },
         path: [],
       });
@@ -668,16 +668,16 @@ function buildPllSvgChildren(
 
 function sideBarRect(bar: SideBar): readonly [number, number, number, number] {
   const pos = STICKER_POSITIONS[bar.index]!;
-  // Centered inside the 4px black cube border (10..14 and 66..70).
+  // Centered on the outer edge of the black cube border (y/x = 10 and 70): half on, half outside.
   switch (bar.side) {
     case "TOP":
-      return [pos, 10.5, 16, 3];
+      return [pos, 8, 16, 4];
     case "BOTTOM":
-      return [pos, 66.5, 16, 3];
+      return [pos, 68, 16, 4];
     case "LEFT":
-      return [10.5, pos, 3, 16];
+      return [8, pos, 4, 16];
     case "RIGHT":
-      return [66.5, pos, 3, 16];
+      return [68, pos, 4, 16];
     default:
       unreachable(bar.side, "invalid side bar side");
   }
@@ -685,7 +685,7 @@ function sideBarRect(bar: SideBar): readonly [number, number, number, number] {
 
 function buildSideBarRectNode(bar: SideBar): Record<string, unknown> {
   const [x, y, width, height] = sideBarRect(bar);
-  return buildRectNode(x, y, width, height, 1.5, "var(--sticker-yellow, #facc15)");
+  return buildRectNode(x, y, width, height, 2, "var(--sticker-yellow, #facc15)");
 }
 
 function buildRectNode(
