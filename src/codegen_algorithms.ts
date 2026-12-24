@@ -80,6 +80,7 @@ type ParsedDiagram =
       readonly topYellow: readonly StickerCell[];
     }
   | {
+      readonly activeStickers: ReadonlySet<string>;
       readonly arrows: readonly DiagramArrow[];
       readonly kind: "pll";
     };
@@ -377,6 +378,9 @@ function buildPllSvgChildren(
   ];
   for (let row = 0; row < 3; row += 1) {
     for (let col = 0; col < 3; col += 1) {
+      const opacity = diagram.activeStickers.has(`${row},${col}`)
+        ? undefined
+        : "var(--sticker-pll-inactive-opacity, 0.45)";
       children.push(
         buildRectNode(
           STICKER_POSITIONS[col]!,
@@ -385,6 +389,7 @@ function buildPllSvgChildren(
           16,
           2,
           "var(--sticker-yellow, #facc15)",
+          opacity,
         ),
       );
     }
@@ -431,9 +436,14 @@ function buildRectNode(
   height: number,
   rx: number,
   fill: string,
+  opacity?: string,
 ): Record<string, unknown> {
+  const attrs: Record<string, unknown> = { fill, height, rx, width, x, y };
+  if (opacity !== undefined) {
+    attrs["opacity"] = opacity;
+  }
   return {
-    ":@": { fill, height, rx, width, x, y },
+    ":@": attrs,
     rect: [],
   };
 }
@@ -510,6 +520,7 @@ function parsePllDiagram(raw: Record<string, unknown>, id: string): ParsedDiagra
   if (!Array.isArray(rawArrows) || rawArrows.length === 0) {
     throw new Error(`${TOML_RELATIVE_PATH}: ${id} diagram.arrows must be a non-empty array`);
   }
+  const activeStickers = new Set<string>();
   const arrows = rawArrows.map((rawArrow: unknown, index: number): DiagramArrow => {
     const label = `${id} diagram.arrows[${index}]`;
     if (!isRecord(rawArrow)) {
@@ -521,6 +532,8 @@ function parsePllDiagram(raw: Record<string, unknown>, id: string): ParsedDiagra
     if (typeof bidirectional !== "boolean") {
       throw new TypeError(`${TOML_RELATIVE_PATH}: ${label}.bidirectional must be a boolean`);
     }
+    activeStickers.add(`${fromRow},${fromCol}`);
+    activeStickers.add(`${toRow},${toCol}`);
     const dx = Math.sign(toCol - fromCol) * ARROW_ENDPOINT_INSET;
     const dy = Math.sign(toRow - fromRow) * ARROW_ENDPOINT_INSET;
     return {
@@ -531,7 +544,7 @@ function parsePllDiagram(raw: Record<string, unknown>, id: string): ParsedDiagra
       startY: STICKER_CENTERS[fromRow]! + dy,
     };
   });
-  return { arrows, kind: "pll" };
+  return { activeStickers, arrows, kind: "pll" };
 }
 
 function parseStickerCoordPair(raw: unknown, label: string): readonly [number, number] {
