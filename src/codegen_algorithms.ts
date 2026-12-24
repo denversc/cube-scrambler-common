@@ -29,8 +29,9 @@ const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
 const CURVE_ENDPOINT_OFFSET = 5;
+const ARROWHEAD_MARKER_SIZE = 15;
 const ARROWHEAD_REF_X = 4;
-const ARROWHEAD_TIP_OFFSET = 7.5 - ARROWHEAD_REF_X;
+const ARROWHEAD_TIP_OFFSET = ((7.5 - ARROWHEAD_REF_X) * ARROWHEAD_MARKER_SIZE) / 10;
 
 const SVG_BUILDER = new XmlBuilder({
   attributeNamePrefix: "",
@@ -361,9 +362,9 @@ function buildPllSvgChildren(
         {
           ":@": {
             id: markerId,
-            markerHeight: 10,
+            markerHeight: ARROWHEAD_MARKER_SIZE,
             markerUnits: "userSpaceOnUse",
-            markerWidth: 10,
+            markerWidth: ARROWHEAD_MARKER_SIZE,
             orient: hasBidirectional ? "auto-start-reverse" : "auto",
             refX: ARROWHEAD_REF_X,
             refY: 5,
