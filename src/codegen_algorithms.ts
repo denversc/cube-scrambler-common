@@ -30,7 +30,6 @@ const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
 const SIDE_BAR_OUTLINE_WIDTH = 1;
-const SIDE_BAR_OUTLINE_OPACITY = 0.5;
 const CURVE_ENDPOINT_OFFSET = 5;
 const ARROW_STROKE_WIDTH = 2.2;
 const ARROW_OUTLINE_EXTRA = 1.6;
@@ -419,7 +418,6 @@ function renderVectorDrawable(entry: ParsedCase): string {
       const [bx, by, bw, bh] = sideBarRect(bar);
       children.push({
         ":@": {
-          "android:fillAlpha": SIDE_BAR_OUTLINE_OPACITY,
           "android:fillColor": "@color/alg_sticker_off",
           "android:pathData": roundedRectPathData(
             bx - SIDE_BAR_OUTLINE_WIDTH,
@@ -605,7 +603,6 @@ function buildOllSvgChildren(
         height + SIDE_BAR_OUTLINE_WIDTH * 2,
         2 + SIDE_BAR_OUTLINE_WIDTH,
         "var(--sticker-off, #9aa4b2)",
-        String(SIDE_BAR_OUTLINE_OPACITY),
       ),
     );
   }
