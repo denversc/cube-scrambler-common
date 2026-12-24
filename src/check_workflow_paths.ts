@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   logSortedPaths(missingPaths);
 
   if (missingPaths.length > 0) {
-    logger.error(`ERROR: ${values.workflow}: missing entries in on.pull_request.paths`)
+    logger.error(`ERROR: ${values.workflow}: missing entries in on.pull_request.paths`);
     process.exitCode = 1;
   }
 }
@@ -83,9 +83,11 @@ function readPullRequestPaths(workflowText: string, workflowPath: string): strin
 }
 
 function logSortedPaths(paths: string[]): void {
-  paths.toSorted((a, b) => a.localeCompare(b)).forEach((path, index) => {
-    logger.info(`  ${index+1}: ${path}`);
-  });
+  paths
+    .toSorted((a, b) => a.localeCompare(b))
+    .forEach((filePath, index) => {
+      logger.info(`  ${index + 1}: ${filePath}`);
+    });
 }
 
 async function listFilesRecursively(rootDir: string, currentDir = rootDir): Promise<string[]> {

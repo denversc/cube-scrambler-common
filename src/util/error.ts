@@ -1,10 +1,13 @@
-import { type AllUnknown } from "./all_unknown.ts";
+import type { AllUnknown } from "./all_unknown.ts";
 import { narrow } from "./narrow.ts";
 import { unreachable } from "./unreachable.ts";
 
 export type MessageForErrorContext = "file" | "directory";
 
-export function messageForError(error: unknown, context: MessageForErrorContext | undefined): string {
+export function messageForError(
+  error: unknown,
+  context: MessageForErrorContext | undefined,
+): string {
   if (typeof error === "string") {
     return error;
   }
@@ -17,8 +20,10 @@ export function messageForError(error: unknown, context: MessageForErrorContext 
         return "file not found";
       case "directory":
         return "directory not found";
-      default:
+      case undefined:
         return "file or directory not found";
+      default:
+        return unreachable(context, "invalid messageForError context");
     }
   }
 
@@ -28,8 +33,10 @@ export function messageForError(error: unknown, context: MessageForErrorContext 
         return "insufficient permissions to read file";
       case "directory":
         return "insufficient permissions to read directory";
-      default:
+      case undefined:
         return "insufficient permissions to read file or directory";
+      default:
+        return unreachable(context, "invalid messageForError context");
     }
   }
 
@@ -56,7 +63,7 @@ export function isErrorMessage(value: unknown): value is ErrorMessage {
 export interface ErrorMessages {
   type: "errors";
   message?: string;
-  messages: Array<string>;
+  messages: string[];
 }
 
 export function isErrorMessages(value: unknown): value is ErrorMessages {
@@ -105,5 +112,5 @@ export function withMessagePrefixed(
 }
 
 function prefixedMessage(message: string | undefined, prefix: string): string {
-  return message ? `${prefix}: ${message}` : prefix;
+  return message !== undefined && message.length > 0 ? `${prefix}: ${message}` : prefix;
 }
