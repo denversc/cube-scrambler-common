@@ -29,6 +29,8 @@ const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
 const CURVE_ENDPOINT_OFFSET = 5;
+const ARROWHEAD_REF_X = 4;
+const ARROWHEAD_TIP_OFFSET = 7.5 - ARROWHEAD_REF_X;
 
 const SVG_BUILDER = new XmlBuilder({
   attributeNamePrefix: "",
@@ -363,7 +365,7 @@ function buildPllSvgChildren(
             markerUnits: "userSpaceOnUse",
             markerWidth: 10,
             orient: hasBidirectional ? "auto-start-reverse" : "auto",
-            refX: 4,
+            refX: ARROWHEAD_REF_X,
             refY: 5,
             viewBox: "0 0 10 10",
           },
@@ -411,11 +413,12 @@ function buildPllSvgChildren(
         ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
         : arrow.startY;
       const endX = startFromSide
-        ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * CURVE_ENDPOINT_OFFSET
+        ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * ARROWHEAD_TIP_OFFSET
         : arrow.endX;
       const endY = startFromSide
         ? arrow.endY
-        : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * CURVE_ENDPOINT_OFFSET;
+        : arrow.endY +
+          Math.sign(arrow.fromRow - arrow.toRow) * (CURVE_ENDPOINT_OFFSET + ARROWHEAD_TIP_OFFSET);
       const controlX = startFromSide ? arrow.startX : arrow.endX;
       const controlY = startFromSide ? arrow.endY : arrow.startY;
       children.push({
