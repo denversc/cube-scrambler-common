@@ -103,17 +103,43 @@ interface GeneratedOutput {
   readonly path: string;
 }
 
+const USAGE = `Usage: bun src/codegen_algorithms.ts [--android-dir <dir>] [--web-dir <dir>]
+
+Options:
+  --android-dir <dir>   Write Kotlin catalog and Android string resources into <dir>
+  --web-dir <dir>       Write generated OLL/PLL SVGs into <dir>/${WEB_ALGORITHMS_RELATIVE_DIR}/
+  -h, --help            Show this help message and exit`;
+
 await main();
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({
-    args: Bun.argv.slice(2),
-    options: {
-      "android-dir": { type: "string" },
-      "web-dir": { type: "string" },
-    },
-    strict: true,
-  });
+  let values: {
+    "android-dir"?: string | undefined;
+    help?: boolean | undefined;
+    "web-dir"?: string | undefined;
+  };
+  try {
+    ({ values } = parseArgs({
+      args: Bun.argv.slice(2),
+      options: {
+        "android-dir": { type: "string" },
+        help: { short: "h", type: "boolean" },
+        "web-dir": { type: "string" },
+      },
+      strict: true,
+    }));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Error: ${message}`);
+    console.error("Run with -h for help.");
+    process.exitCode = 2;
+    return;
+  }
+
+  if (values.help === true) {
+    console.log(USAGE);
+    return;
+  }
 
   const sections = await loadSections();
   const outputs: GeneratedOutput[] = [];
