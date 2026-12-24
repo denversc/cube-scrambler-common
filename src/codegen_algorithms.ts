@@ -434,16 +434,20 @@ function buildPllSvgChildren(
         path: [],
       });
     } else {
-      const startX =
-        hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow
-          ? arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET
-          : arrow.startX;
+      const isCycleHorizontal =
+        hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow;
+      const startX = isCycleHorizontal
+        ? arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET
+        : arrow.startX;
+      const endX = isCycleHorizontal
+        ? arrow.endX - Math.sign(arrow.toCol - arrow.fromCol) * ARROWHEAD_TIP_OFFSET
+        : arrow.endX;
       const attrs: Record<string, unknown> = {
         "marker-end": `url(#${markerId})`,
         stroke: "var(--arrow-color, #f8fafc)",
         "stroke-width": 2.2,
         x1: startX,
-        x2: arrow.endX,
+        x2: endX,
         y1: arrow.startY,
         y2: arrow.endY,
       };
