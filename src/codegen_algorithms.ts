@@ -1,3 +1,4 @@
+import XmlBuilder from "fast-xml-builder";
 import { XMLParser } from "fast-xml-parser";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -533,32 +534,155 @@ ${lines.join("\n")}
 `;
 }
 
+const SVG_BUILDER = new XmlBuilder({
+  attributeNamePrefix: "",
+  format: true,
+  ignoreAttributes: false,
+  indentBy: "  ",
+  preserveOrder: true,
+  suppressEmptyNode: true,
+});
+
+const STICKER_POSITIONS = [14, 32, 50] as const;
+
+function buildOllRectNode(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rx: number,
+  fill: string,
+): Record<string, unknown> {
+  return {
+    ":@": { fill, height, rx, width, x, y },
+    rect: [],
+  };
+}
+
+function buildSideBarRectNode(spec: string): Record<string, unknown> {
+  const [side, rawIndex] = spec.split(":");
+  const index = Number(rawIndex);
+  const pos = STICKER_POSITIONS[index];
+  if (pos === undefined) {
+    throw new Error(`${TOML_RELATIVE_PATH}: invalid side_bar index in ${JSON.stringify(spec)}`);
+  }
+  const fill = "var(--sticker-yellow, #facc15)";
+  switch (side) {
+    case "top":
+      return buildOllRectNode(pos, 3, 16, 5, 2, fill);
+    case "bottom":
+      return buildOllRectNode(pos, 72, 16, 5, 2, fill);
+    case "left":
+      return buildOllRectNode(3, pos, 5, 16, 2, fill);
+    case "right":
+      return buildOllRectNode(72, pos, 5, 16, 2, fill);
+    case undefined:
+      throw new Error(`${TOML_RELATIVE_PATH}: missing side_bar side in ${JSON.stringify(spec)}`);
+    default:
+      throw new Error(`${TOML_RELATIVE_PATH}: invalid side_bar side in ${JSON.stringify(spec)}`);
+  }
+}
+
+async function renderOllDotSvg(): Promise<string> {
+  const rawToml = await Bun.file(TOML_PATH).text();
+  const parsed = Bun.TOML.parse(rawToml) as {
+    oll?: {
+      edges?: { diagram?: { side_bars?: unknown; top?: unknown }; id?: unknown }[];
+    };
+  };
+  const ollDot = parsed.oll?.edges?.find(entry => entry.id === "oll-dot");
+  if (ollDot?.diagram === undefined) {
+    throw new Error(`${TOML_RELATIVE_PATH}: missing oll-dot entry with diagram`);
+  }
+  const { side_bars: rawSideBars, top: rawTop } = ollDot.diagram;
+  if (
+    !Array.isArray(rawTop) ||
+    rawTop.length !== 3 ||
+    !rawTop.every(row => typeof row === "string" && row.length === 3)
+  ) {
+    throw new Error(`${TOML_RELATIVE_PATH}: oll-dot diagram.top must be 3 strings of length 3`);
+  }
+  if (!Array.isArray(rawSideBars) || !rawSideBars.every(bar => typeof bar === "string")) {
+    throw new Error(`${TOML_RELATIVE_PATH}: oll-dot diagram.side_bars must be a string array`);
+  }
+
+  const children: Record<string, unknown>[] = [
+    buildOllRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
+  ];
+  const topRows = rawTop as string[];
+  for (let row = 0; row < 3; row += 1) {
+    const rowPattern = topRows[row]!;
+    for (let col = 0; col < 3; col += 1) {
+      const ch = rowPattern[col];
+      if (ch !== "Y" && ch !== ".") {
+        throw new Error(
+          `${TOML_RELATIVE_PATH}: oll-dot diagram.top[${row}][${col}] must be "Y" or "."`,
+        );
+      }
+      const fill = ch === "Y" ? "var(--sticker-yellow, #facc15)" : "var(--sticker-off, #9aa4b2)";
+      children.push(
+        buildOllRectNode(STICKER_POSITIONS[col]!, STICKER_POSITIONS[row]!, 16, 16, 2, fill),
+      );
+    }
+  }
+  for (const bar of rawSideBars) {
+    children.push(buildSideBarRectNode(bar));
+  }
+
+  const xml = SVG_BUILDER.build([
+    {
+      ":@": {
+        "aria-hidden": "true",
+        class: "case-diagram",
+        viewBox: "0 0 80 80",
+        xmlns: "http://www.w3.org/2000/svg",
+      },
+      svg: children,
+    },
+  ]);
+  return `${xml.trimStart()}\n`;
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     args: Bun.argv.slice(2),
     options: {
       "android-dir": { type: "string" },
+      "web-dir": { type: "string" },
     },
     strict: true,
   });
 
   const sections = await loadSections();
+  const outputs: GeneratedOutput[] = [];
+
   const androidDir = values["android-dir"];
-  if (androidDir === undefined) {
-    return;
+  if (androidDir !== undefined) {
+    const resolvedAndroidDir = path.resolve(androidDir);
+    outputs.push(
+      {
+        content: renderKotlinFile(sections),
+        path: path.join(resolvedAndroidDir, KOTLIN_OUTPUT_RELATIVE_PATH),
+      },
+      {
+        content: renderStringsFile(sections),
+        path: path.join(resolvedAndroidDir, STRINGS_OUTPUT_RELATIVE_PATH),
+      },
+    );
   }
 
-  const resolvedAndroidDir = path.resolve(androidDir);
-  const outputs: readonly GeneratedOutput[] = [
-    {
-      content: renderKotlinFile(sections),
-      path: path.join(resolvedAndroidDir, KOTLIN_OUTPUT_RELATIVE_PATH),
-    },
-    {
-      content: renderStringsFile(sections),
-      path: path.join(resolvedAndroidDir, STRINGS_OUTPUT_RELATIVE_PATH),
-    },
-  ];
+  const webDir = values["web-dir"];
+  if (webDir !== undefined) {
+    const resolvedWebDir = path.resolve(webDir);
+    outputs.push({
+      content: await renderOllDotSvg(),
+      path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, "oll-dot.svg"),
+    });
+  }
+
+  if (outputs.length === 0) {
+    return;
+  }
 
   await Promise.all(outputs.map(output => Bun.write(output.path, output.content)));
 }

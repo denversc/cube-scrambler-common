@@ -53,7 +53,7 @@ function parseGroupEntries(
     }
 
     const name = item["name"];
-    const svg = item["svg"];
+    const svg = item["id"] ?? item["svg"];
     const chunks = item["chunks"];
 
     if (typeof name !== "string" || name.trim().length === 0) {
@@ -61,7 +61,7 @@ function parseGroupEntries(
     }
     if (typeof svg !== "string" || svg.trim().length === 0 || svg.endsWith(".svg")) {
       throw new Error(
-        `invalid "svg" at ${groupName}[${index}] (must be non-empty without .svg extension) [err8u3bs6z]`,
+        `invalid "id" at ${groupName}[${index}] (must be non-empty without .svg extension) [err8u3bs6z]`,
       );
     }
     if (
