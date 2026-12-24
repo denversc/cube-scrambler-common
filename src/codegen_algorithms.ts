@@ -443,28 +443,11 @@ function renderVectorDrawable(entry: ParsedCase): string {
       }
     }
     for (const bar of entry.diagram.sideBars) {
-      const pos = STICKER_POSITIONS[bar.index]!;
-      let rect: readonly [number, number, number, number];
-      switch (bar.side) {
-        case "TOP":
-          rect = [pos, 3, 16, 5];
-          break;
-        case "BOTTOM":
-          rect = [pos, 72, 16, 5];
-          break;
-        case "LEFT":
-          rect = [3, pos, 5, 16];
-          break;
-        case "RIGHT":
-          rect = [72, pos, 5, 16];
-          break;
-        default:
-          unreachable(bar.side, "invalid side bar side");
-      }
+      const [bx, by, bw, bh] = sideBarRect(bar);
       children.push({
         ":@": {
           "android:fillColor": "@color/alg_sticker_yellow",
-          "android:pathData": roundedRectPathData(rect[0], rect[1], rect[2], rect[3], 2),
+          "android:pathData": roundedRectPathData(bx, by, bw, bh, 1.5),
         },
         path: [],
       });
@@ -683,21 +666,26 @@ function buildPllSvgChildren(
   return children;
 }
 
-function buildSideBarRectNode(bar: SideBar): Record<string, unknown> {
+function sideBarRect(bar: SideBar): readonly [number, number, number, number] {
   const pos = STICKER_POSITIONS[bar.index]!;
-  const fill = "var(--sticker-yellow, #facc15)";
+  // Centered inside the 4px black cube border (10..14 and 66..70).
   switch (bar.side) {
     case "TOP":
-      return buildRectNode(pos, 3, 16, 5, 2, fill);
+      return [pos, 10.5, 16, 3];
     case "BOTTOM":
-      return buildRectNode(pos, 72, 16, 5, 2, fill);
+      return [pos, 66.5, 16, 3];
     case "LEFT":
-      return buildRectNode(3, pos, 5, 16, 2, fill);
+      return [10.5, pos, 3, 16];
     case "RIGHT":
-      return buildRectNode(72, pos, 5, 16, 2, fill);
+      return [66.5, pos, 3, 16];
     default:
       unreachable(bar.side, "invalid side bar side");
   }
+}
+
+function buildSideBarRectNode(bar: SideBar): Record<string, unknown> {
+  const [x, y, width, height] = sideBarRect(bar);
+  return buildRectNode(x, y, width, height, 1.5, "var(--sticker-yellow, #facc15)");
 }
 
 function buildRectNode(
