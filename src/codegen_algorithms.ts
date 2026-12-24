@@ -401,6 +401,9 @@ function buildPllSvgChildren(
       );
     }
   }
+  const hasCycleCurve = diagram.arrows.some(
+    arrow => !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
+  );
   for (const arrow of diagram.arrows) {
     const isCycleCurve =
       !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
@@ -417,8 +420,7 @@ function buildPllSvgChildren(
         : arrow.endX;
       const endY = startFromSide
         ? arrow.endY
-        : arrow.endY +
-          Math.sign(arrow.fromRow - arrow.toRow) * (CURVE_ENDPOINT_OFFSET + ARROWHEAD_TIP_OFFSET);
+        : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
       const controlX = startFromSide ? arrow.startX : arrow.endX;
       const controlY = startFromSide ? arrow.endY : arrow.startY;
       children.push({
@@ -432,11 +434,15 @@ function buildPllSvgChildren(
         path: [],
       });
     } else {
+      const startX =
+        hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow
+          ? arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET
+          : arrow.startX;
       const attrs: Record<string, unknown> = {
         "marker-end": `url(#${markerId})`,
         stroke: "var(--arrow-color, #f8fafc)",
         "stroke-width": 2.2,
-        x1: arrow.startX,
+        x1: startX,
         x2: arrow.endX,
         y1: arrow.startY,
         y2: arrow.endY,
