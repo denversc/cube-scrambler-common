@@ -1,84 +1,202 @@
 # 2-Look OLL and 2-Look PLL algorithm definitions.
 # Entry order within each array of tables is the display order in algorithms.html.
-# `svg` omits the `.svg` extension and resolves relative to this directory.
 # `chunks` groups moves into unbreakable trigger units when wrapping on narrow screens.
+# OLL `diagram.top` uses Y = yellow sticker, . = non-yellow sticker (3x3 grid, row 0..2).
+# OLL `diagram.side_bars` uses "top|bottom|left|right:index" (index 0..2).
+# PLL `diagram.arrows` uses [row, col] sticker coordinates (0..2).
 
 [[oll.edges]]
+id = "oll-dot"
 name = "Dot"
-svg = "oll-dot"
 chunks = ["F R U R' U' F'", "f R U R' U' f'"]
+diagram = {
+  top = [
+    "...",
+    ".Y.",
+    "...",
+  ],
+  side_bars = ["top:1", "bottom:1", "left:1", "right:1"],
+}
 
 [[oll.edges]]
+id = "oll-line"
 name = "Line"
-svg = "oll-line"
 chunks = ["F R U R' U' F'"]
+diagram = {
+  top = [
+    "...",
+    "YYY",
+    "...",
+  ],
+  side_bars = ["top:1", "bottom:1"],
+}
 
 [[oll.edges]]
+id = "oll-l-shape"
 name = "L-Shape"
-svg = "oll-l-shape"
 chunks = ["f R U R' U' f'"]
+diagram = {
+  top = [
+    "...",
+    ".YY",
+    ".Y.",
+  ],
+  side_bars = ["top:1", "left:1"],
+}
 
 [[oll.corners]]
+id = "oll-sune"
 name = "Sune"
-svg = "oll-sune"
 chunks = ["R U R' U", "R U2 R'"]
+diagram = {
+  top = [
+    ".Y.",
+    "YYY",
+    "YY.",
+  ],
+  side_bars = ["top:0", "bottom:2", "right:0"],
+}
 
 [[oll.corners]]
+id = "oll-antisune"
 name = "Antisune"
-svg = "oll-antisune"
 chunks = ["R U2 R' U'", "R U' R'"]
+diagram = {
+  top = [
+    ".YY",
+    "YYY",
+    ".Y.",
+  ],
+  side_bars = ["left:0", "bottom:0", "right:2"],
+}
 
 [[oll.corners]]
+id = "oll-h"
 name = "H"
-svg = "oll-h"
 chunks = ["R U R' U", "R U' R' U", "R U2 R'"]
+diagram = {
+  top = [
+    ".Y.",
+    "YYY",
+    ".Y.",
+  ],
+  side_bars = ["left:0", "left:2", "right:0", "right:2"],
+}
 
 [[oll.corners]]
+id = "oll-pi"
 name = "Pi"
-svg = "oll-pi"
 chunks = ["R U2 R2 U'", "R2 U' R2 U2 R"]
+diagram = {
+  top = [
+    ".Y.",
+    "YYY",
+    ".Y.",
+  ],
+  side_bars = ["left:0", "left:2", "top:2", "bottom:2"],
+}
 
 [[oll.corners]]
+id = "oll-l"
 name = "L"
-svg = "oll-l"
 chunks = ["F R' F'", "r U R U' r'"]
+diagram = {
+  top = [
+    "YY.",
+    "YYY",
+    ".YY",
+  ],
+  side_bars = ["bottom:0", "right:0"],
+}
 
 [[oll.corners]]
+id = "oll-t"
 name = "T"
-svg = "oll-t"
 chunks = ["r U R' U' r'", "F R F'"]
+diagram = {
+  top = [
+    ".YY",
+    "YYY",
+    ".YY",
+  ],
+  side_bars = ["top:0", "bottom:0"],
+}
 
 [[oll.corners]]
+id = "oll-u"
 name = "U"
-svg = "oll-u"
 chunks = ["R2 D R' U2", "R D' R' U2 R'"]
+diagram = {
+  top = [
+    "YYY",
+    "YYY",
+    ".Y.",
+  ],
+  side_bars = ["bottom:0", "bottom:2"],
+}
 
 [[pll.corners]]
+id = "pll-t"
 name = "T Perm"
-svg = "pll-t"
 chunks = ["R U R' U'", "R' F R2 U' R' U'", "R U R' F'"]
+diagram = {
+  arrows = [
+    { from = [0, 2], to = [2, 2], bidirectional = true },
+  ],
+}
 
 [[pll.corners]]
+id = "pll-y"
 name = "Y Perm"
-svg = "pll-y"
 chunks = ["F R U' R' U'", "R U R' F'", "R U R' U'", "R' F R F'"]
+diagram = {
+  arrows = [
+    { from = [0, 0], to = [2, 2], bidirectional = true },
+  ],
+}
 
 [[pll.edges]]
+id = "pll-ua"
 name = "Ua Perm"
-svg = "pll-ua"
 chunks = ["R2 U R U", "R' U' R' U'", "R' U R'"]
+diagram = {
+  arrows = [
+    { from = [1, 0], to = [1, 2], bidirectional = false },
+    { from = [1, 2], to = [2, 1], bidirectional = false },
+    { from = [2, 1], to = [1, 0], bidirectional = false },
+  ],
+}
 
 [[pll.edges]]
+id = "pll-ub"
 name = "Ub Perm"
-svg = "pll-ub"
 chunks = ["R U' R U", "R U R U'", "R' U' R2"]
+diagram = {
+  arrows = [
+    { from = [1, 2], to = [1, 0], bidirectional = false },
+    { from = [1, 0], to = [2, 1], bidirectional = false },
+    { from = [2, 1], to = [1, 2], bidirectional = false },
+  ],
+}
 
 [[pll.edges]]
+id = "pll-h"
 name = "H Perm"
-svg = "pll-h"
 chunks = ["M2 U M2", "U2 M2 U M2"]
+diagram = {
+  arrows = [
+    { from = [1, 0], to = [1, 2], bidirectional = true },
+    { from = [0, 1], to = [2, 1], bidirectional = true },
+  ],
+}
 
 [[pll.edges]]
+id = "pll-z"
 name = "Z Perm"
-svg = "pll-z"
 chunks = ["M' U M2 U", "M2 U M'", "U2 M2"]
+diagram = {
+  arrows = [
+    { from = [0, 1], to = [1, 2], bidirectional = true },
+    { from = [1, 0], to = [2, 1], bidirectional = true },
+  ],
+}
