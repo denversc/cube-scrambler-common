@@ -1,17 +1,24 @@
-import { XMLParser } from "fast-xml-parser";
+// Generates Android Kotlin/XML algorithm catalog files and web SVG diagrams
+// from `assets/algorithms.toml`.
+//
+// Usage:
+//   bun src/codegen_algorithms.ts [--android-dir <dir>] [--web-dir <dir>]
+
+import XmlBuilder from "fast-xml-builder";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { type AlgorithmEntry, type AlgorithmGroupKey, loadAlgorithms } from "./algorithms_loader";
+import { type AlgorithmGroupKey, loadAlgorithms } from "./algorithms_loader";
+import { unreachable } from "./util/unreachable";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
-const ALGORITHMS_RELATIVE_DIR = "assets/algorithms";
-const ALGORITHMS_DIR = path.join(REPO_ROOT, ALGORITHMS_RELATIVE_DIR);
-const TOML_RELATIVE_PATH = `${ALGORITHMS_RELATIVE_DIR}/algorithms.toml`;
+const WEB_ALGORITHMS_RELATIVE_DIR = "assets/algorithms";
+const TOML_RELATIVE_PATH = "assets/algorithms.toml";
 const TOML_PATH = path.join(REPO_ROOT, TOML_RELATIVE_PATH);
 const KOTLIN_OUTPUT_RELATIVE_PATH =
   "app/src/main/kotlin/com/cubescrambler/app/ui/algorithms/AlgorithmsCatalogGenerated.kt";
 const STRINGS_OUTPUT_RELATIVE_PATH = "app/src/main/res/values/strings_algorithms_cases.xml";
+const DRAWABLE_RELATIVE_DIR = "app/src/main/res/drawable";
 
 const KOTLIN_GENERATED_HEADER =
   '// GENERATED FILE — DO NOT EDIT DIRECTLY. Run "bun run codegen:algorithms" and then "./gradlew spotlessApply" to regenerate.';
@@ -20,26 +27,31 @@ const XML_GENERATED_COMMENT =
 
 const CASE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
-const NUMBER_PATTERN = /^\d+(?:\.\d+)?$/u;
-const MARKER_URL_PATTERN = /^url\(#.+\)$/u;
+const STICKER_POSITIONS = [14, 32, 50] as const;
+const STICKER_CENTERS = [22, 40, 58] as const;
+const CURVE_ENDPOINT_OFFSET = 5;
+const ARROW_STROKE_WIDTH = 2.2;
+const ARROW_OUTLINE_EXTRA = 1.6;
+const ARROWHEAD_MARKER_SIZE = 15;
+const ARROWHEAD_REF_X = 4;
+const ARROWHEAD_TIP_OFFSET = ((7.5 - ARROWHEAD_REF_X) * ARROWHEAD_MARKER_SIZE) / 10;
+const PLL_INACTIVE_OPACITY = 0.45;
 
-const SVG_PARSER = new XMLParser({
+const SVG_BUILDER = new XmlBuilder({
   attributeNamePrefix: "",
-  commentPropName: "#comment",
+  format: true,
   ignoreAttributes: false,
-  parseAttributeValue: false,
+  indentBy: "  ",
   preserveOrder: true,
+  suppressEmptyNode: true,
 });
 
-const FRAME_FILL_PATTERN = /^var\(--cube-frame(?:\s*,[^)]+)?\)$/u;
-const YELLOW_FILL_PATTERN = /^var\(--sticker-yellow(?:\s*,[^)]+)?\)$/u;
-const OFF_FILL_PATTERN = /^var\(--sticker-off(?:\s*,[^)]+)?\)$/u;
-
-const STICKER_COORDS = new Map<number, number>([
-  [14, 0],
-  [32, 1],
-  [50, 2],
-]);
+const SECTION_SPECS: readonly SectionSpec[] = [
+  { groupKey: "oll-edges", kind: "oll", sectionEnum: "AlgorithmSectionId.OLL_EDGES" },
+  { groupKey: "oll-corners", kind: "oll", sectionEnum: "AlgorithmSectionId.OLL_CORNERS" },
+  { groupKey: "pll-corners", kind: "pll", sectionEnum: "AlgorithmSectionId.PLL_CORNERS" },
+  { groupKey: "pll-edges", kind: "pll", sectionEnum: "AlgorithmSectionId.PLL_EDGES" },
+];
 
 type SectionKind = "oll" | "pll";
 type SideBarSide = "BOTTOM" | "LEFT" | "RIGHT" | "TOP";
@@ -64,8 +76,12 @@ interface DiagramArrow {
   readonly bidirectional: boolean;
   readonly endX: number;
   readonly endY: number;
+  readonly fromCol: number;
+  readonly fromRow: number;
   readonly startX: number;
   readonly startY: number;
+  readonly toCol: number;
+  readonly toRow: number;
 }
 
 type ParsedDiagram =
@@ -75,6 +91,7 @@ type ParsedDiagram =
       readonly topYellow: readonly StickerCell[];
     }
   | {
+      readonly activeStickers: ReadonlySet<string>;
       readonly arrows: readonly DiagramArrow[];
       readonly kind: "pll";
     };
@@ -89,6 +106,7 @@ interface ParsedCase {
 
 interface ParsedSection {
   readonly cases: readonly ParsedCase[];
+  readonly kind: SectionKind;
   readonly sectionEnum: string;
 }
 
@@ -97,391 +115,147 @@ interface GeneratedOutput {
   readonly path: string;
 }
 
-const SECTION_SPECS: readonly SectionSpec[] = [
-  { groupKey: "oll-edges", kind: "oll", sectionEnum: "AlgorithmSectionId.OLL_EDGES" },
-  { groupKey: "oll-corners", kind: "oll", sectionEnum: "AlgorithmSectionId.OLL_CORNERS" },
-  { groupKey: "pll-corners", kind: "pll", sectionEnum: "AlgorithmSectionId.PLL_CORNERS" },
-  { groupKey: "pll-edges", kind: "pll", sectionEnum: "AlgorithmSectionId.PLL_EDGES" },
-];
+const USAGE = `Usage: bun src/codegen_algorithms.ts [--android-dir <dir>] [--web-dir <dir>]
 
-type XmlNode = Record<string, unknown>;
+Options:
+  --android-dir <dir>   Write Kotlin catalog and Android string resources into <dir>
+  --web-dir <dir>       Write generated OLL/PLL SVGs into <dir>/${WEB_ALGORITHMS_RELATIVE_DIR}/
+  -h, --help            Show this help message and exit`;
 
-function readNodeEntry(
-  node: XmlNode,
-  context: string,
-):
-  | {
-      readonly attrs: Record<string, unknown>;
-      readonly children: readonly XmlNode[];
-      readonly tagName: string;
-    }
-  | undefined {
-  const keys = Object.keys(node).filter(key => key !== ":@");
-  if (keys.length !== 1) {
-    throw new Error(`${context}: unexpected XML node shape`);
-  }
-  const tagName = keys[0]!;
-  if (tagName === "#comment") {
-    return undefined;
-  }
-  if (tagName === "#text") {
-    const text = node[tagName];
-    if (typeof text === "string" && text.trim().length > 0) {
-      throw new Error(`${context}: unexpected text content ${JSON.stringify(text.trim())}`);
-    }
-    return undefined;
-  }
-  const rawChildren = node[tagName];
-  if (!Array.isArray(rawChildren)) {
-    throw new TypeError(`${context} <${tagName}>: expected child array`);
-  }
-  const rawAttrs = node[":@"];
-  const attrs =
-    typeof rawAttrs === "object" && rawAttrs !== null && !Array.isArray(rawAttrs)
-      ? (rawAttrs as Record<string, unknown>)
-      : {};
-  return { attrs, children: rawChildren as XmlNode[], tagName };
-}
+await main();
 
-function parseNumberAttr(attrs: Record<string, unknown>, name: string, context: string): number {
-  const raw = attrs[name];
-  if (typeof raw !== "string" || !NUMBER_PATTERN.test(raw)) {
-    throw new Error(`${context}: missing or invalid numeric attribute ${JSON.stringify(name)}`);
-  }
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 80) {
-    throw new Error(`${context}: attribute ${JSON.stringify(name)} out of range 0..80: ${raw}`);
-  }
-  return parsed;
-}
-
-function requireAttr(attrs: Record<string, unknown>, name: string, context: string): string {
-  const value = attrs[name];
-  if (typeof value !== "string" || value.trim().length === 0) {
-    throw new Error(`${context}: missing required attribute ${JSON.stringify(name)}`);
-  }
-  return value;
-}
-
-function classifySideBar(x: number, y: number, width: number, height: number): SideBar | undefined {
-  if (y === 3 && height === 5 && width === 16) {
-    const index = STICKER_COORDS.get(x);
-    return index === undefined ? undefined : { index, side: "TOP" };
-  }
-  if (y === 72 && height === 5 && width === 16) {
-    const index = STICKER_COORDS.get(x);
-    return index === undefined ? undefined : { index, side: "BOTTOM" };
-  }
-  if (x === 3 && width === 5 && height === 16) {
-    const index = STICKER_COORDS.get(y);
-    return index === undefined ? undefined : { index, side: "LEFT" };
-  }
-  if (x === 72 && width === 5 && height === 16) {
-    const index = STICKER_COORDS.get(y);
-    return index === undefined ? undefined : { index, side: "RIGHT" };
-  }
-  return undefined;
-}
-
-interface SvgParseState {
-  readonly arrows: DiagramArrow[];
-  frameCount: number;
-  readonly seenSideBars: Set<string>;
-  readonly sideBars: SideBar[];
-  readonly topStickers: Map<string, boolean>;
-}
-
-function processRectElement(
-  attrs: Record<string, unknown>,
-  context: string,
-  state: SvgParseState,
-): void {
-  const x = parseNumberAttr(attrs, "x", context);
-  const y = parseNumberAttr(attrs, "y", context);
-  const width = parseNumberAttr(attrs, "width", context);
-  const height = parseNumberAttr(attrs, "height", context);
-  const fill = requireAttr(attrs, "fill", context);
-
-  if (x === 10 && y === 10 && width === 60 && height === 60) {
-    if (!FRAME_FILL_PATTERN.test(fill)) {
-      throw new Error(`${context}: unexpected frame fill ${JSON.stringify(fill)}`);
-    }
-    state.frameCount += 1;
-    return;
-  }
-
-  if (width === 16 && height === 16) {
-    const col = STICKER_COORDS.get(x);
-    const row = STICKER_COORDS.get(y);
-    if (col === undefined || row === undefined) {
-      throw new Error(`${context}: invalid top sticker coordinates (${x}, ${y})`);
-    }
-    const cellKey = `${row},${col}`;
-    if (state.topStickers.has(cellKey)) {
-      throw new Error(`${context}: duplicate top sticker at (${row}, ${col})`);
-    }
-    if (YELLOW_FILL_PATTERN.test(fill)) {
-      state.topStickers.set(cellKey, true);
-    } else if (OFF_FILL_PATTERN.test(fill)) {
-      state.topStickers.set(cellKey, false);
-    } else {
-      throw new Error(`${context}: unexpected top sticker fill ${JSON.stringify(fill)}`);
-    }
-    return;
-  }
-
-  const bar = classifySideBar(x, y, width, height);
-  if (bar === undefined) {
-    throw new Error(
-      `${context}: unrecognized <rect> geometry x=${x} y=${y} width=${width} height=${height}`,
-    );
-  }
-  if (!YELLOW_FILL_PATTERN.test(fill)) {
-    throw new Error(`${context}: unexpected side bar fill ${JSON.stringify(fill)}`);
-  }
-  const barKey = `${bar.side}:${bar.index}`;
-  if (state.seenSideBars.has(barKey)) {
-    throw new Error(`${context}: duplicate side bar ${barKey}`);
-  }
-  state.seenSideBars.add(barKey);
-  state.sideBars.push(bar);
-}
-
-function visitSvgChildren(
-  children: readonly XmlNode[],
-  parentTag: string,
-  svgRelativePath: string,
-  kind: SectionKind,
-  state: SvgParseState,
-): void {
-  for (const child of children) {
-    const entry = readNodeEntry(child, svgRelativePath);
-    if (entry === undefined) {
-      continue;
-    }
-    const { attrs, children: grandChildren, tagName } = entry;
-    const context = `${svgRelativePath} <${tagName}>`;
-
-    if (
-      (parentTag === "svg" && tagName === "defs") ||
-      (parentTag === "defs" && tagName === "marker") ||
-      (parentTag === "marker" && tagName === "path")
-    ) {
-      if (kind !== "pll") {
-        throw new Error(`${context}: <${tagName}> is only allowed in PLL diagrams`);
-      }
-      visitSvgChildren(grandChildren, tagName, svgRelativePath, kind, state);
-    } else if (parentTag === "svg" && tagName === "rect") {
-      processRectElement(attrs, context, state);
-      visitSvgChildren(grandChildren, tagName, svgRelativePath, kind, state);
-    } else if (parentTag === "svg" && tagName === "line") {
-      const startX = parseNumberAttr(attrs, "x1", context);
-      const startY = parseNumberAttr(attrs, "y1", context);
-      const endX = parseNumberAttr(attrs, "x2", context);
-      const endY = parseNumberAttr(attrs, "y2", context);
-      const markerEnd = requireAttr(attrs, "marker-end", context);
-      if (!MARKER_URL_PATTERN.test(markerEnd)) {
-        throw new Error(
-          `${context}: invalid marker-end ${JSON.stringify(markerEnd)} (expected url(#...))`,
-        );
-      }
-      const markerStart = attrs["marker-start"];
-      const bidirectional = typeof markerStart === "string" && markerStart !== "none";
-      if (bidirectional && !MARKER_URL_PATTERN.test(markerStart)) {
-        throw new Error(
-          `${context}: invalid marker-start ${JSON.stringify(markerStart)} (expected url(#...) or "none")`,
-        );
-      }
-      state.arrows.push({ bidirectional, endX, endY, startX, startY });
-      visitSvgChildren(grandChildren, tagName, svgRelativePath, kind, state);
-    } else {
-      throw new Error(`${context}: unrecognized element inside <${parentTag}>`);
-    }
-  }
-}
-
-function parseSvgDiagram(
-  svgText: string,
-  svgRelativePath: string,
-  kind: SectionKind,
-): ParsedDiagram {
-  const state: SvgParseState = {
-    arrows: [],
-    frameCount: 0,
-    seenSideBars: new Set<string>(),
-    sideBars: [],
-    topStickers: new Map<string, boolean>(),
+async function main(): Promise<void> {
+  let values: {
+    "android-dir"?: string | undefined;
+    help?: boolean | undefined;
+    "web-dir"?: string | undefined;
   };
-
-  const parsed = SVG_PARSER.parse(svgText) as XmlNode[];
-  const rootElements = parsed
-    .map(node => readNodeEntry(node, svgRelativePath))
-    .filter(entry => entry !== undefined);
-  if (rootElements.length !== 1 || rootElements[0]!.tagName !== "svg") {
-    throw new Error(`${svgRelativePath}: expected single root <svg> element`);
+  try {
+    ({ values } = parseArgs({
+      args: Bun.argv.slice(2),
+      options: {
+        "android-dir": { type: "string" },
+        help: { short: "h", type: "boolean" },
+        "web-dir": { type: "string" },
+      },
+      strict: true,
+    }));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`Error: ${message}`);
+    console.error("Run with -h for help.");
+    process.exitCode = 2;
+    return;
   }
 
-  const root = rootElements[0]!;
-  const viewBox = root.attrs["viewBox"];
-  if (viewBox !== "0 0 80 80") {
-    throw new Error(
-      `${svgRelativePath} <svg>: expected viewBox="0 0 80 80", got ${JSON.stringify(viewBox)}`,
+  if (values.help === true) {
+    console.log(USAGE);
+    return;
+  }
+
+  const sections = await loadSections();
+  const outputs: GeneratedOutput[] = [];
+
+  const androidDir = values["android-dir"];
+  if (androidDir !== undefined) {
+    const resolvedAndroidDir = path.resolve(androidDir);
+    outputs.push(
+      {
+        content: renderKotlinFile(sections),
+        path: path.join(resolvedAndroidDir, KOTLIN_OUTPUT_RELATIVE_PATH),
+      },
+      {
+        content: renderStringsFile(sections),
+        path: path.join(resolvedAndroidDir, STRINGS_OUTPUT_RELATIVE_PATH),
+      },
     );
-  }
-
-  visitSvgChildren(root.children, "svg", svgRelativePath, kind, state);
-  if (state.frameCount !== 1) {
-    throw new Error(
-      `${svgRelativePath}: expected exactly 1 frame <rect>, found ${state.frameCount}`,
-    );
-  }
-  if (state.topStickers.size !== 9) {
-    throw new Error(
-      `${svgRelativePath}: expected all 9 top sticker <rect> elements, found ${state.topStickers.size}`,
-    );
-  }
-
-  const topYellow: StickerCell[] = [];
-  for (let row = 0; row < 3; row += 1) {
-    for (let col = 0; col < 3; col += 1) {
-      if (state.topStickers.get(`${row},${col}`) === true) {
-        topYellow.push({ col, row });
+    for (const section of sections) {
+      for (const entry of section.cases) {
+        outputs.push({
+          content: renderVectorDrawable(entry),
+          path: path.join(
+            resolvedAndroidDir,
+            DRAWABLE_RELATIVE_DIR,
+            `${drawableResourceName(entry.id)}.xml`,
+          ),
+        });
       }
     }
   }
 
-  if (kind === "oll") {
-    if (state.arrows.length > 0) {
-      throw new Error(
-        `${svgRelativePath}: OLL diagram must not contain <line> elements (found ${state.arrows.length})`,
-      );
+  const webDir = values["web-dir"];
+  if (webDir !== undefined) {
+    const resolvedWebDir = path.resolve(webDir);
+    for (const section of sections) {
+      for (const entry of section.cases) {
+        outputs.push({
+          content: renderSvg(entry),
+          path: path.join(resolvedWebDir, WEB_ALGORITHMS_RELATIVE_DIR, `${entry.id}.svg`),
+        });
+      }
     }
-    return { kind: "oll", sideBars: state.sideBars, topYellow };
   }
 
-  if (topYellow.length !== 9) {
-    throw new Error(
-      `${svgRelativePath}: PLL diagram must have all 9 top stickers yellow (found ${topYellow.length})`,
-    );
+  if (outputs.length === 0) {
+    return;
   }
-  if (state.sideBars.length > 0) {
-    throw new Error(
-      `${svgRelativePath}: PLL diagram must not contain outer side bars (found ${state.sideBars.length})`,
-    );
-  }
-  if (state.arrows.length === 0) {
-    throw new Error(`${svgRelativePath}: PLL diagram must contain at least one <line> element`);
-  }
-  return { arrows: state.arrows, kind: "pll" };
+
+  await Promise.all(outputs.map(output => Bun.write(output.path, output.content)));
 }
 
 async function loadSections(): Promise<readonly ParsedSection[]> {
   const groups = await loadAlgorithms(TOML_PATH);
+  const rawToml = Bun.TOML.parse(await Bun.file(TOML_PATH).text()) as Record<
+    string,
+    Record<string, Record<string, unknown>[]>
+  >;
   const seenIds = new Set<string>();
   const seenResources = new Map<string, string>();
 
-  const loadEntry = async (entry: AlgorithmEntry, kind: SectionKind): Promise<ParsedCase> => {
-    const id = entry.svg;
-    if (!CASE_ID_PATTERN.test(id)) {
-      throw new Error(
-        `${TOML_RELATIVE_PATH}: invalid svg/case id ${JSON.stringify(id)} (expected lowercase ASCII hyphen-separated identifier)`,
-      );
-    }
-    if (seenIds.has(id)) {
-      throw new Error(`${TOML_RELATIVE_PATH}: duplicate case id ${JSON.stringify(id)}`);
-    }
-    seenIds.add(id);
+  return SECTION_SPECS.map(spec => {
+    const [topKey, subKey] = spec.groupKey.split("-") as [string, string];
+    const rawEntries = rawToml[topKey]?.[subKey] ?? [];
+    const entries = groups[spec.groupKey];
 
-    const resourceName = `algorithms_case_${id.replaceAll("-", "_")}`;
-    if (!RESOURCE_NAME_PATTERN.test(resourceName)) {
-      throw new Error(
-        `${TOML_RELATIVE_PATH}: invalid Android resource name ${JSON.stringify(resourceName)} for case ${JSON.stringify(id)}`,
-      );
-    }
-    const existingResource = seenResources.get(resourceName);
-    if (existingResource !== undefined) {
-      throw new Error(
-        `${TOML_RELATIVE_PATH}: cases ${JSON.stringify(existingResource)} and ${JSON.stringify(id)} map to the same resource name ${resourceName}`,
-      );
-    }
-    seenResources.set(resourceName, id);
+    const cases = entries.map((entry, index): ParsedCase => {
+      const id = entry.svg;
+      if (!CASE_ID_PATTERN.test(id)) {
+        throw new Error(
+          `${TOML_RELATIVE_PATH}: invalid case id ${JSON.stringify(id)} (expected lowercase ASCII hyphen-separated identifier)`,
+        );
+      }
+      if (seenIds.has(id)) {
+        throw new Error(`${TOML_RELATIVE_PATH}: duplicate case id ${JSON.stringify(id)}`);
+      }
+      seenIds.add(id);
 
-    const svgPath = path.resolve(ALGORITHMS_DIR, `${id}.svg`);
-    if (!svgPath.startsWith(`${ALGORITHMS_DIR}${path.sep}`)) {
-      throw new Error(`${TOML_RELATIVE_PATH}: svg path escapes ${ALGORITHMS_DIR}: ${id}`);
-    }
-    const svgRelativePath = `${ALGORITHMS_RELATIVE_DIR}/${id}.svg`;
-    const svgFile = Bun.file(svgPath);
-    if (!(await svgFile.exists())) {
-      throw new Error(`${TOML_RELATIVE_PATH}: missing SVG file ${svgRelativePath}`);
-    }
-    const svgText = await svgFile.text();
-    const diagram = parseSvgDiagram(svgText, svgRelativePath, kind);
+      const resourceName = `algorithms_case_${id.replaceAll("-", "_")}`;
+      if (!RESOURCE_NAME_PATTERN.test(resourceName)) {
+        throw new Error(
+          `${TOML_RELATIVE_PATH}: invalid Android resource name ${JSON.stringify(resourceName)} for case ${JSON.stringify(id)}`,
+        );
+      }
+      const existingResource = seenResources.get(resourceName);
+      if (existingResource !== undefined) {
+        throw new Error(
+          `${TOML_RELATIVE_PATH}: cases ${JSON.stringify(existingResource)} and ${JSON.stringify(id)} map to the same resource name ${resourceName}`,
+        );
+      }
+      seenResources.set(resourceName, id);
 
-    return {
-      chunks: entry.chunks,
-      diagram,
-      id,
-      name: entry.name,
-      resourceName,
-    };
-  };
+      const rawDiagram = rawEntries[index]?.["diagram"];
+      const diagram = parseDiagram(rawDiagram, spec.kind, id);
+      return {
+        chunks: entry.chunks,
+        diagram,
+        id,
+        name: entry.name,
+        resourceName,
+      };
+    });
 
-  return Promise.all(
-    SECTION_SPECS.map(async spec => {
-      const entries = groups[spec.groupKey];
-      const cases = await Promise.all(entries.map(entry => loadEntry(entry, spec.kind)));
-      return { cases, sectionEnum: spec.sectionEnum };
-    }),
-  );
-}
-
-function escapeKotlinString(value: string): string {
-  return JSON.stringify(value)
-    .replaceAll("$", String.raw`\$`)
-    .replaceAll(/\\([\\f])/gu, (match, escaped: string) =>
-      escaped === "f" ? String.raw`\u000c` : match,
-    );
-}
-
-function formatFloatLiteral(value: number): string {
-  return `${value}f`;
-}
-
-function renderKotlinDiagram(diagram: ParsedDiagram): string {
-  if (diagram.kind === "oll") {
-    const topItems = diagram.topYellow.map(cell => `StickerCell(${cell.row}, ${cell.col})`);
-    const barItems = diagram.sideBars.map(bar => `SideBar(SideBarSide.${bar.side}, ${bar.index})`);
-    return `AlgorithmDiagram.Oll(topYellow = setOf(${topItems.join(", ")}), sideBars = setOf(${barItems.join(", ")}))`;
-  }
-
-  const arrowItems = diagram.arrows.map(
-    arrow =>
-      `DiagramArrow(${formatFloatLiteral(arrow.startX)}, ${formatFloatLiteral(arrow.startY)}, ${formatFloatLiteral(arrow.endX)}, ${formatFloatLiteral(arrow.endY)}, bidirectional = ${arrow.bidirectional})`,
-  );
-  return `AlgorithmDiagram.Pll(arrows = listOf(${arrowItems.join(", ")}))`;
-}
-
-function renderKotlinCase(entry: ParsedCase): string {
-  const chunkItems = entry.chunks.map(chunk => escapeKotlinString(chunk));
-  return [
-    "AlgorithmCase(",
-    `id = ${escapeKotlinString(entry.id)},`,
-    `nameRes = R.string.${entry.resourceName},`,
-    `chunks = listOf(${chunkItems.join(", ")}),`,
-    `diagram = ${renderKotlinDiagram(entry.diagram)},`,
-    "),",
-  ].join("\n");
-}
-
-function renderKotlinSection(section: ParsedSection): string {
-  const cases = section.cases.map(entry => renderKotlinCase(entry)).join("\n");
-  return [
-    "AlgorithmSection(",
-    `id = ${section.sectionEnum},`,
-    `cases = listOf(\n${cases}\n),`,
-    "),",
-  ].join("\n");
+    return { cases, kind: spec.kind, sectionEnum: spec.sectionEnum };
+  });
 }
 
 function renderKotlinFile(sections: readonly ParsedSection[]): string {
@@ -496,6 +270,582 @@ internal val GeneratedAlgorithmSections: List<AlgorithmSection> = listOf(
 ${renderedSections}
 )
 `;
+}
+
+function renderKotlinSection(section: ParsedSection): string {
+  const cases = section.cases.map(entry => renderKotlinCase(entry)).join("\n");
+  return [
+    "AlgorithmSection(",
+    `id = ${section.sectionEnum},`,
+    `cases = listOf(\n${cases}\n),`,
+    "),",
+  ].join("\n");
+}
+
+function renderKotlinCase(entry: ParsedCase): string {
+  const chunkItems = entry.chunks.map(chunk => escapeKotlinString(chunk));
+  return [
+    "AlgorithmCase(",
+    `id = ${escapeKotlinString(entry.id)},`,
+    `nameRes = R.string.${entry.resourceName},`,
+    `chunks = listOf(${chunkItems.join(", ")}),`,
+    `drawableRes = R.drawable.${drawableResourceName(entry.id)},`,
+    "),",
+  ].join("\n");
+}
+
+function drawableResourceName(id: string): string {
+  return `alg_${id.replaceAll("-", "_")}`;
+}
+
+function roundedRectPathData(x: number, y: number, w: number, h: number, r: number): string {
+  return `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w} ${y + r} V ${y + h - r} A ${r} ${r} 0 0 1 ${x + w - r} ${y + h} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + h - r} V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`;
+}
+
+function formatCoord(value: number): string {
+  return Number(value.toFixed(2)).toString();
+}
+
+function buildArrowheadPathData(
+  tipAnchorX: number,
+  tipAnchorY: number,
+  dirX: number,
+  dirY: number,
+): string {
+  const len = Math.hypot(dirX, dirY);
+  const ux = dirX / len;
+  const uy = dirY / len;
+  const px = -uy;
+  const py = ux;
+  const scale = ARROWHEAD_MARKER_SIZE / 10;
+  // Transform marker points (M 0 1 L 7.5 5 L 0 9 L 1.5 5 z) relative to refX/refY.
+  const transform = (mx: number, my: number): string => {
+    const lx = (mx - ARROWHEAD_REF_X) * scale;
+    const ly = (my - 5) * scale;
+    const wx = tipAnchorX + lx * ux + ly * px;
+    const wy = tipAnchorY + lx * uy + ly * py;
+    return `${formatCoord(wx)} ${formatCoord(wy)}`;
+  };
+  return `M ${transform(0, 1)} L ${transform(7.5, 5)} L ${transform(0, 9)} L ${transform(1.5, 5)} Z`;
+}
+
+function buildPllArrowPaths(diagram: Extract<ParsedDiagram, { kind: "pll" }>): {
+  readonly headPaths: readonly string[];
+  readonly shaftOutlinePaths: readonly string[];
+  readonly shaftPaths: readonly string[];
+} {
+  const shaftOutlinePaths: string[] = [];
+  const shaftPaths: string[] = [];
+  const headPaths: string[] = [];
+  const outlineCap = ARROW_OUTLINE_EXTRA / 2;
+  const hasCycleCurve = diagram.arrows.some(
+    arrow => !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
+  );
+
+  for (const arrow of diagram.arrows) {
+    const isCycleCurve =
+      !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
+    if (isCycleCurve) {
+      const startFromSide = arrow.fromRow === 1;
+      const startX = startFromSide
+        ? arrow.startX
+        : arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET;
+      const startY = startFromSide
+        ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
+        : arrow.startY;
+      const endX = startFromSide
+        ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * ARROWHEAD_TIP_OFFSET
+        : arrow.endX;
+      const endY = startFromSide
+        ? arrow.endY
+        : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
+      const controlX = startFromSide ? arrow.startX : arrow.endX;
+      const controlY = startFromSide ? arrow.endY : arrow.startY;
+      const tdx = controlX - startX;
+      const tdy = controlY - startY;
+      const tlen = Math.hypot(tdx, tdy);
+      const capX = startX - (tdx / tlen) * outlineCap;
+      const capY = startY - (tdy / tlen) * outlineCap;
+      shaftOutlinePaths.push(
+        `M ${formatCoord(capX)} ${formatCoord(capY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      shaftPaths.push(
+        `M ${formatCoord(startX)} ${formatCoord(startY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      headPaths.push(buildArrowheadPathData(endX, endY, endX - controlX, endY - controlY));
+    } else {
+      const isCycleHorizontal =
+        hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow;
+      const dx = arrow.endX - arrow.startX;
+      const dy = arrow.endY - arrow.startY;
+      const len = Math.hypot(dx, dy);
+      const ux = dx / len;
+      const uy = dy / len;
+      const tipInsetX = ux * ARROWHEAD_TIP_OFFSET;
+      const tipInsetY = uy * ARROWHEAD_TIP_OFFSET;
+      const startX = isCycleHorizontal
+        ? arrow.startX + Math.sign(dx) * CURVE_ENDPOINT_OFFSET
+        : arrow.bidirectional
+          ? arrow.startX + tipInsetX
+          : arrow.startX;
+      const startY = arrow.bidirectional ? arrow.startY + tipInsetY : arrow.startY;
+      const endX = arrow.endX - tipInsetX;
+      const endY = arrow.endY - tipInsetY;
+      const capX = arrow.bidirectional ? startX : startX - ux * outlineCap;
+      const capY = arrow.bidirectional ? startY : startY - uy * outlineCap;
+      shaftOutlinePaths.push(
+        `M ${formatCoord(capX)} ${formatCoord(capY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      shaftPaths.push(
+        `M ${formatCoord(startX)} ${formatCoord(startY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
+      );
+      headPaths.push(buildArrowheadPathData(endX, endY, dx, dy));
+      if (arrow.bidirectional) {
+        headPaths.push(buildArrowheadPathData(startX, startY, -dx, -dy));
+      }
+    }
+  }
+
+  return { headPaths, shaftOutlinePaths, shaftPaths };
+}
+
+function renderVectorDrawable(entry: ParsedCase): string {
+  const children: Record<string, unknown>[] = [
+    {
+      ":@": {
+        "android:fillColor": "@color/alg_cube_frame",
+        "android:pathData": roundedRectPathData(10, 10, 60, 60, 6),
+      },
+      path: [],
+    },
+  ];
+
+  if (entry.diagram.kind === "oll") {
+    const yellowSet = new Set(entry.diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        const fill = yellowSet.has(`${row},${col}`)
+          ? "@color/alg_sticker_yellow"
+          : "@color/alg_sticker_off";
+        children.push({
+          ":@": {
+            "android:fillColor": fill,
+            "android:pathData": roundedRectPathData(
+              STICKER_POSITIONS[col]!,
+              STICKER_POSITIONS[row]!,
+              16,
+              16,
+              2,
+            ),
+          },
+          path: [],
+        });
+      }
+    }
+    for (const bar of entry.diagram.sideBars) {
+      const pos = STICKER_POSITIONS[bar.index]!;
+      let rect: readonly [number, number, number, number];
+      switch (bar.side) {
+        case "TOP":
+          rect = [pos, 3, 16, 5];
+          break;
+        case "BOTTOM":
+          rect = [pos, 72, 16, 5];
+          break;
+        case "LEFT":
+          rect = [3, pos, 5, 16];
+          break;
+        case "RIGHT":
+          rect = [72, pos, 5, 16];
+          break;
+        default:
+          unreachable(bar.side, "invalid side bar side");
+      }
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_sticker_yellow",
+          "android:pathData": roundedRectPathData(rect[0], rect[1], rect[2], rect[3], 2),
+        },
+        path: [],
+      });
+    }
+  } else {
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        const attrs: Record<string, unknown> = {
+          "android:fillColor": "@color/alg_sticker_yellow",
+          "android:pathData": roundedRectPathData(
+            STICKER_POSITIONS[col]!,
+            STICKER_POSITIONS[row]!,
+            16,
+            16,
+            2,
+          ),
+        };
+        if (!entry.diagram.activeStickers.has(`${row},${col}`)) {
+          attrs["android:fillAlpha"] = PLL_INACTIVE_OPACITY;
+        }
+        children.push({ ":@": attrs, path: [] });
+      }
+    }
+
+    const { headPaths, shaftOutlinePaths, shaftPaths } = buildPllArrowPaths(entry.diagram);
+
+    // Draw all black outlines first, then all white fills on top so arrows merge cleanly.
+    for (const d of shaftOutlinePaths) {
+      children.push({
+        ":@": {
+          "android:pathData": d,
+          "android:strokeColor": "@color/alg_arrow_outline",
+          "android:strokeWidth": formatCoord(ARROW_STROKE_WIDTH + ARROW_OUTLINE_EXTRA),
+        },
+        path: [],
+      });
+    }
+    for (const d of headPaths) {
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_arrow_outline",
+          "android:pathData": d,
+          "android:strokeColor": "@color/alg_arrow_outline",
+          "android:strokeLineJoin": "round",
+          "android:strokeWidth": ARROW_OUTLINE_EXTRA,
+        },
+        path: [],
+      });
+    }
+    for (const d of shaftPaths) {
+      children.push({
+        ":@": {
+          "android:pathData": d,
+          "android:strokeColor": "@color/alg_arrow_color",
+          "android:strokeWidth": ARROW_STROKE_WIDTH,
+        },
+        path: [],
+      });
+    }
+    for (const d of headPaths) {
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_arrow_color",
+          "android:pathData": d,
+        },
+        path: [],
+      });
+    }
+  }
+
+  const xml = SVG_BUILDER.build([
+    {
+      ":@": {
+        "android:height": "80dp",
+        "android:viewportHeight": "80",
+        "android:viewportWidth": "80",
+        "android:width": "80dp",
+        "xmlns:android": "http://schemas.android.com/apk/res/android",
+      },
+      vector: children,
+    },
+  ]);
+  return `<?xml version="1.0" encoding="utf-8"?>\n${XML_GENERATED_COMMENT}\n${xml.trimStart()}\n`;
+}
+
+function renderStringsFile(sections: readonly ParsedSection[]): string {
+  const lines = sections.flatMap(section =>
+    section.cases.map(
+      entry =>
+        `    <string name="${entry.resourceName}" formatted="false">${escapeAndroidXmlString(entry.name)}</string>`,
+    ),
+  );
+  return `<?xml version="1.0" encoding="utf-8"?>
+${XML_GENERATED_COMMENT}
+<resources>
+${lines.join("\n")}
+</resources>
+`;
+}
+
+function renderSvg(entry: ParsedCase): string {
+  const children =
+    entry.diagram.kind === "oll"
+      ? buildOllSvgChildren(entry.diagram)
+      : buildPllSvgChildren(entry.diagram);
+
+  const xml = SVG_BUILDER.build([
+    {
+      ":@": {
+        "aria-hidden": "true",
+        class: "case-diagram",
+        viewBox: "0 0 80 80",
+        xmlns: "http://www.w3.org/2000/svg",
+      },
+      svg: children,
+    },
+  ]);
+  return `${xml.trimStart()}\n`;
+}
+
+function buildOllSvgChildren(
+  diagram: Extract<ParsedDiagram, { kind: "oll" }>,
+): Record<string, unknown>[] {
+  const yellowSet = new Set(diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
+  const children: Record<string, unknown>[] = [
+    buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
+  ];
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      const fill = yellowSet.has(`${row},${col}`)
+        ? "var(--sticker-yellow, #facc15)"
+        : "var(--sticker-off, #9aa4b2)";
+      children.push(
+        buildRectNode(STICKER_POSITIONS[col]!, STICKER_POSITIONS[row]!, 16, 16, 2, fill),
+      );
+    }
+  }
+  for (const bar of diagram.sideBars) {
+    children.push(buildSideBarRectNode(bar));
+  }
+  return children;
+}
+
+function buildPllSvgChildren(
+  diagram: Extract<ParsedDiagram, { kind: "pll" }>,
+): Record<string, unknown>[] {
+  const children: Record<string, unknown>[] = [
+    buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
+  ];
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      const opacity = diagram.activeStickers.has(`${row},${col}`)
+        ? undefined
+        : "var(--sticker-pll-inactive-opacity, 0.45)";
+      children.push(
+        buildRectNode(
+          STICKER_POSITIONS[col]!,
+          STICKER_POSITIONS[row]!,
+          16,
+          16,
+          2,
+          "var(--sticker-yellow, #facc15)",
+          opacity,
+        ),
+      );
+    }
+  }
+
+  const { headPaths, shaftOutlinePaths, shaftPaths } = buildPllArrowPaths(diagram);
+  const outlineStrokeWidth = formatCoord(ARROW_STROKE_WIDTH + ARROW_OUTLINE_EXTRA);
+
+  // Draw all black outlines first, then all white fills on top so arrows merge cleanly.
+  for (const d of shaftOutlinePaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "none",
+        stroke: "var(--arrow-outline, #000000)",
+        "stroke-width": outlineStrokeWidth,
+      },
+      path: [],
+    });
+  }
+  for (const d of headPaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "var(--arrow-outline, #000000)",
+        stroke: "var(--arrow-outline, #000000)",
+        "stroke-linejoin": "round",
+        "stroke-width": ARROW_OUTLINE_EXTRA,
+      },
+      path: [],
+    });
+  }
+  for (const d of shaftPaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "none",
+        stroke: "var(--arrow-color, #f8fafc)",
+        "stroke-width": ARROW_STROKE_WIDTH,
+      },
+      path: [],
+    });
+  }
+  for (const d of headPaths) {
+    children.push({
+      ":@": {
+        d,
+        fill: "var(--arrow-color, #f8fafc)",
+      },
+      path: [],
+    });
+  }
+  return children;
+}
+
+function buildSideBarRectNode(bar: SideBar): Record<string, unknown> {
+  const pos = STICKER_POSITIONS[bar.index]!;
+  const fill = "var(--sticker-yellow, #facc15)";
+  switch (bar.side) {
+    case "TOP":
+      return buildRectNode(pos, 3, 16, 5, 2, fill);
+    case "BOTTOM":
+      return buildRectNode(pos, 72, 16, 5, 2, fill);
+    case "LEFT":
+      return buildRectNode(3, pos, 5, 16, 2, fill);
+    case "RIGHT":
+      return buildRectNode(72, pos, 5, 16, 2, fill);
+    default:
+      unreachable(bar.side, "invalid side bar side");
+  }
+}
+
+function buildRectNode(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rx: number,
+  fill: string,
+  opacity?: string,
+): Record<string, unknown> {
+  const attrs: Record<string, unknown> = { fill, height, rx, width, x, y };
+  if (opacity !== undefined) {
+    attrs["opacity"] = opacity;
+  }
+  return {
+    ":@": attrs,
+    rect: [],
+  };
+}
+
+function parseDiagram(raw: unknown, kind: SectionKind, id: string): ParsedDiagram {
+  if (!isRecord(raw)) {
+    throw new Error(`${TOML_RELATIVE_PATH}: missing diagram table for ${id}`);
+  }
+  return kind === "oll" ? parseOllDiagram(raw, id) : parsePllDiagram(raw, id);
+}
+
+function parseOllDiagram(raw: Record<string, unknown>, id: string): ParsedDiagram {
+  const rawTop = raw["top"];
+  if (
+    !Array.isArray(rawTop) ||
+    rawTop.length !== 3 ||
+    !rawTop.every(row => typeof row === "string" && row.length === 3)
+  ) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${id} diagram.top must be 3 strings of length 3`);
+  }
+  const topYellow: StickerCell[] = [];
+  for (let row = 0; row < 3; row += 1) {
+    const rowPattern = (rawTop as string[])[row]!;
+    for (let col = 0; col < 3; col += 1) {
+      const ch = rowPattern[col];
+      if (ch === "Y") {
+        topYellow.push({ col, row });
+      } else if (ch !== ".") {
+        throw new Error(
+          `${TOML_RELATIVE_PATH}: ${id} diagram.top[${row}][${col}] must be "Y" or "."`,
+        );
+      }
+    }
+  }
+
+  const rawSideBars = raw["side_bars"];
+  if (!Array.isArray(rawSideBars) || !rawSideBars.every(bar => typeof bar === "string")) {
+    throw new TypeError(`${TOML_RELATIVE_PATH}: ${id} diagram.side_bars must be a string array`);
+  }
+  const sideBars = rawSideBars.map(spec => parseSideBar(spec, id));
+  return { kind: "oll", sideBars, topYellow };
+}
+
+function parseSideBar(spec: string, id: string): SideBar {
+  const [rawSide, rawIndex] = spec.split(":");
+  const index = Number(rawIndex);
+  if (!Number.isInteger(index) || index < 0 || index > 2) {
+    throw new Error(
+      `${TOML_RELATIVE_PATH}: ${id} invalid side_bar index in ${JSON.stringify(spec)}`,
+    );
+  }
+  switch (rawSide) {
+    case "top":
+      return { index, side: "TOP" };
+    case "bottom":
+      return { index, side: "BOTTOM" };
+    case "left":
+      return { index, side: "LEFT" };
+    case "right":
+      return { index, side: "RIGHT" };
+    case undefined:
+      throw new Error(
+        `${TOML_RELATIVE_PATH}: ${id} missing side_bar side in ${JSON.stringify(spec)}`,
+      );
+    default:
+      throw new Error(
+        `${TOML_RELATIVE_PATH}: ${id} invalid side_bar side in ${JSON.stringify(spec)}`,
+      );
+  }
+}
+
+function parsePllDiagram(raw: Record<string, unknown>, id: string): ParsedDiagram {
+  const rawArrows = raw["arrows"];
+  if (!Array.isArray(rawArrows) || rawArrows.length === 0) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${id} diagram.arrows must be a non-empty array`);
+  }
+  const activeStickers = new Set<string>();
+  const arrows = rawArrows.map((rawArrow: unknown, index: number): DiagramArrow => {
+    const label = `${id} diagram.arrows[${index}]`;
+    if (!isRecord(rawArrow)) {
+      throw new Error(`${TOML_RELATIVE_PATH}: ${label} must be a table`);
+    }
+    const [fromRow, fromCol] = parseStickerCoordPair(rawArrow["from"], `${label}.from`);
+    const [toRow, toCol] = parseStickerCoordPair(rawArrow["to"], `${label}.to`);
+    const bidirectional = rawArrow["bidirectional"];
+    if (typeof bidirectional !== "boolean") {
+      throw new TypeError(`${TOML_RELATIVE_PATH}: ${label}.bidirectional must be a boolean`);
+    }
+    activeStickers.add(`${fromRow},${fromCol}`);
+    activeStickers.add(`${toRow},${toCol}`);
+    return {
+      bidirectional,
+      endX: STICKER_CENTERS[toCol]!,
+      endY: STICKER_CENTERS[toRow]!,
+      fromCol,
+      fromRow,
+      startX: STICKER_CENTERS[fromCol]!,
+      startY: STICKER_CENTERS[fromRow]!,
+      toCol,
+      toRow,
+    };
+  });
+  return { activeStickers, arrows, kind: "pll" };
+}
+
+function parseStickerCoordPair(raw: unknown, label: string): readonly [number, number] {
+  if (!Array.isArray(raw) || raw.length !== 2) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${label} must be a [row, col] pair`);
+  }
+  const [row, col] = raw as [unknown, unknown];
+  if (
+    typeof row !== "number" ||
+    !Number.isInteger(row) ||
+    row < 0 ||
+    row > 2 ||
+    typeof col !== "number" ||
+    !Number.isInteger(col) ||
+    col < 0 ||
+    col > 2
+  ) {
+    throw new Error(`${TOML_RELATIVE_PATH}: ${label} coordinates must be integers 0..2`);
+  }
+  return [row, col];
+}
+
+function escapeKotlinString(value: string): string {
+  return JSON.stringify(value)
+    .replaceAll("$", String.raw`\$`)
+    .replaceAll(/\\([\\f])/gu, (match, escaped: string) =>
+      escaped === "f" ? String.raw`\u000c` : match,
+    );
 }
 
 function escapeAndroidXmlString(value: string): string {
@@ -518,49 +868,6 @@ function escapeAndroidXmlString(value: string): string {
   return escaped;
 }
 
-function renderStringsFile(sections: readonly ParsedSection[]): string {
-  const lines = sections.flatMap(section =>
-    section.cases.map(
-      entry =>
-        `    <string name="${entry.resourceName}" formatted="false">${escapeAndroidXmlString(entry.name)}</string>`,
-    ),
-  );
-  return `<?xml version="1.0" encoding="utf-8"?>
-${XML_GENERATED_COMMENT}
-<resources>
-${lines.join("\n")}
-</resources>
-`;
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
-async function main(): Promise<void> {
-  const { values } = parseArgs({
-    args: Bun.argv.slice(2),
-    options: {
-      "android-dir": { type: "string" },
-    },
-    strict: true,
-  });
-
-  const sections = await loadSections();
-  const androidDir = values["android-dir"];
-  if (androidDir === undefined) {
-    return;
-  }
-
-  const resolvedAndroidDir = path.resolve(androidDir);
-  const outputs: readonly GeneratedOutput[] = [
-    {
-      content: renderKotlinFile(sections),
-      path: path.join(resolvedAndroidDir, KOTLIN_OUTPUT_RELATIVE_PATH),
-    },
-    {
-      content: renderStringsFile(sections),
-      path: path.join(resolvedAndroidDir, STRINGS_OUTPUT_RELATIVE_PATH),
-    },
-  ];
-
-  await Promise.all(outputs.map(output => Bun.write(output.path, output.content)));
-}
-
-await main();

@@ -6,8 +6,7 @@ import path from "node:path";
 import { type AlgorithmGroupKey, loadAlgorithms } from "../src/algorithms_loader";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
-const ALGORITHMS_DIR = path.join(REPO_ROOT, "assets/algorithms");
-const ALGORITHMS_TOML = path.join(ALGORITHMS_DIR, "algorithms.toml");
+const ALGORITHMS_TOML = path.join(REPO_ROOT, "assets/algorithms.toml");
 
 const GROUP_KEYS: readonly AlgorithmGroupKey[] = [
   "oll-edges",
@@ -16,29 +15,28 @@ const GROUP_KEYS: readonly AlgorithmGroupKey[] = [
   "pll-edges",
 ];
 
-test("loadAlgorithms loads all groups and existing SVGs", async () => {
+test("loadAlgorithms loads all groups", async () => {
   const groups = await loadAlgorithms(ALGORITHMS_TOML);
 
-  const svgChecks = GROUP_KEYS.flatMap(key => {
+  for (const key of GROUP_KEYS) {
     const entries = groups[key];
     expect(entries.length).toBeGreaterThan(0);
 
-    return entries.map(async entry => {
+    for (const entry of entries) {
       expect(entry.name.length).toBeGreaterThan(0);
       expect(entry.chunks.length).toBeGreaterThan(0);
-      const svgFile = Bun.file(path.join(ALGORITHMS_DIR, `${entry.svg}.svg`));
-      expect(await svgFile.exists()).toBe(true);
-    });
-  });
-  await Promise.all(svgChecks);
+      expect(entry.svg.length).toBeGreaterThan(0);
+    }
+  }
 });
 
-test("codegen_algorithms generates Android outputs", async () => {
+test("codegen_algorithms generates Android and web outputs", async () => {
   const tempDir = await mkdtemp(path.join(os.tmpdir(), "cube-common-algs-"));
   try {
-    const generate = Bun.spawnSync(["bun", "src/codegen_algorithms.ts", "--android-dir", tempDir], {
-      cwd: REPO_ROOT,
-    });
+    const generate = Bun.spawnSync(
+      ["bun", "src/codegen_algorithms.ts", "--android-dir", tempDir, "--web-dir", tempDir],
+      { cwd: REPO_ROOT },
+    );
     expect(generate.exitCode).toBe(0);
 
     const kotlinFile = Bun.file(
@@ -52,6 +50,8 @@ test("codegen_algorithms generates Android outputs", async () => {
     );
     expect(await kotlinFile.exists()).toBe(true);
     expect(await stringsFile.exists()).toBe(true);
+    expect(await Bun.file(path.join(tempDir, "assets/algorithms/oll-dot.svg")).exists()).toBe(true);
+    expect(await Bun.file(path.join(tempDir, "assets/algorithms/pll-ua.svg")).exists()).toBe(true);
   } finally {
     await rm(tempDir, { force: true, recursive: true });
   }
