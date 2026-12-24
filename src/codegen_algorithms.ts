@@ -29,6 +29,7 @@ const CASE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
+const SIDE_BAR_OUTLINE_WIDTH = 1;
 const CURVE_ENDPOINT_OFFSET = 5;
 const ARROW_STROKE_WIDTH = 2.2;
 const ARROW_OUTLINE_EXTRA = 1.6;
@@ -410,15 +411,33 @@ function buildPllArrowPaths(diagram: Extract<ParsedDiagram, { kind: "pll" }>): {
 }
 
 function renderVectorDrawable(entry: ParsedCase): string {
-  const children: Record<string, unknown>[] = [
-    {
-      ":@": {
-        "android:fillColor": "@color/alg_cube_frame",
-        "android:pathData": roundedRectPathData(10, 10, 60, 60, 6),
-      },
-      path: [],
+  const children: Record<string, unknown>[] = [];
+  if (entry.diagram.kind === "oll") {
+    // Draw gray backing behind the black cube frame so only the protruding half shows a border.
+    for (const bar of entry.diagram.sideBars) {
+      const [bx, by, bw, bh] = sideBarRect(bar);
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_sticker_off",
+          "android:pathData": roundedRectPathData(
+            bx - SIDE_BAR_OUTLINE_WIDTH,
+            by - SIDE_BAR_OUTLINE_WIDTH,
+            bw + SIDE_BAR_OUTLINE_WIDTH * 2,
+            bh + SIDE_BAR_OUTLINE_WIDTH * 2,
+            2 + SIDE_BAR_OUTLINE_WIDTH,
+          ),
+        },
+        path: [],
+      });
+    }
+  }
+  children.push({
+    ":@": {
+      "android:fillColor": "@color/alg_cube_frame",
+      "android:pathData": roundedRectPathData(10, 10, 60, 60, 6),
     },
-  ];
+    path: [],
+  });
 
   if (entry.diagram.kind === "oll") {
     const yellowSet = new Set(entry.diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
@@ -443,28 +462,11 @@ function renderVectorDrawable(entry: ParsedCase): string {
       }
     }
     for (const bar of entry.diagram.sideBars) {
-      const pos = STICKER_POSITIONS[bar.index]!;
-      let rect: readonly [number, number, number, number];
-      switch (bar.side) {
-        case "TOP":
-          rect = [pos, 3, 16, 5];
-          break;
-        case "BOTTOM":
-          rect = [pos, 72, 16, 5];
-          break;
-        case "LEFT":
-          rect = [3, pos, 5, 16];
-          break;
-        case "RIGHT":
-          rect = [72, pos, 5, 16];
-          break;
-        default:
-          unreachable(bar.side, "invalid side bar side");
-      }
+      const [bx, by, bw, bh] = sideBarRect(bar);
       children.push({
         ":@": {
           "android:fillColor": "@color/alg_sticker_yellow",
-          "android:pathData": roundedRectPathData(rect[0], rect[1], rect[2], rect[3], 2),
+          "android:pathData": roundedRectPathData(bx, by, bw, bh, 2),
         },
         path: [],
       });
@@ -589,9 +591,22 @@ function buildOllSvgChildren(
   diagram: Extract<ParsedDiagram, { kind: "oll" }>,
 ): Record<string, unknown>[] {
   const yellowSet = new Set(diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
-  const children: Record<string, unknown>[] = [
-    buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"),
-  ];
+  const children: Record<string, unknown>[] = [];
+  // Draw gray backing behind the black cube frame so only the protruding half shows a border.
+  for (const bar of diagram.sideBars) {
+    const [x, y, width, height] = sideBarRect(bar);
+    children.push(
+      buildRectNode(
+        x - SIDE_BAR_OUTLINE_WIDTH,
+        y - SIDE_BAR_OUTLINE_WIDTH,
+        width + SIDE_BAR_OUTLINE_WIDTH * 2,
+        height + SIDE_BAR_OUTLINE_WIDTH * 2,
+        2 + SIDE_BAR_OUTLINE_WIDTH,
+        "var(--sticker-off, #9aa4b2)",
+      ),
+    );
+  }
+  children.push(buildRectNode(10, 10, 60, 60, 6, "var(--cube-frame, #1f2328)"));
   for (let row = 0; row < 3; row += 1) {
     for (let col = 0; col < 3; col += 1) {
       const fill = yellowSet.has(`${row},${col}`)
@@ -683,21 +698,26 @@ function buildPllSvgChildren(
   return children;
 }
 
-function buildSideBarRectNode(bar: SideBar): Record<string, unknown> {
+function sideBarRect(bar: SideBar): readonly [number, number, number, number] {
   const pos = STICKER_POSITIONS[bar.index]!;
-  const fill = "var(--sticker-yellow, #facc15)";
+  // Centered on the outer edge of the black cube border (y/x = 10 and 70): half on, half outside.
   switch (bar.side) {
     case "TOP":
-      return buildRectNode(pos, 3, 16, 5, 2, fill);
+      return [pos, 8, 16, 4];
     case "BOTTOM":
-      return buildRectNode(pos, 72, 16, 5, 2, fill);
+      return [pos, 68, 16, 4];
     case "LEFT":
-      return buildRectNode(3, pos, 5, 16, 2, fill);
+      return [8, pos, 4, 16];
     case "RIGHT":
-      return buildRectNode(72, pos, 5, 16, 2, fill);
+      return [68, pos, 4, 16];
     default:
       unreachable(bar.side, "invalid side bar side");
   }
+}
+
+function buildSideBarRectNode(bar: SideBar): Record<string, unknown> {
+  const [x, y, width, height] = sideBarRect(bar);
+  return buildRectNode(x, y, width, height, 2, "var(--sticker-yellow, #facc15)");
 }
 
 function buildRectNode(

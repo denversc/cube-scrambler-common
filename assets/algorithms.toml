@@ -15,7 +15,7 @@ diagram = {
     ".Y.",
     "...",
   ],
-  side_bars = ["top:1", "bottom:1", "left:1", "right:1"],
+  side_bars = [],
 }
 
 [[oll.edges]]
@@ -28,7 +28,7 @@ diagram = {
     "YYY",
     "...",
   ],
-  side_bars = ["top:1", "bottom:1"],
+  side_bars = [],
 }
 
 [[oll.edges]]
@@ -41,7 +41,7 @@ diagram = {
     ".YY",
     ".Y.",
   ],
-  side_bars = ["top:1", "left:1"],
+  side_bars = [],
 }
 
 [[oll.corners]]
