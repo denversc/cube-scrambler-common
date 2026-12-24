@@ -18,7 +18,6 @@
     "codegen:parity": "bun src/codegen_parity_vectors.ts",
     "codegen:parity:check": "bun src/codegen_parity_vectors.ts --check",
     "codegen:algorithms": "bun src/codegen_algorithms.ts",
-    "codegen:algorithms:check": "bun src/codegen_algorithms.ts --check",
     "check:workflow-paths": "bun src/check_workflow_paths.ts",
     "lint": "bun lint --no-script --fix",
     "lint:check": "bun lint --no-script",
@@ -38,6 +37,7 @@
   },
   "dependencies": {
     "chalk": "^6.0.1",
+    "fast-xml-parser": "^5.12.1",
     "signale": "^1.4.0"
   },
   "devDependencies": {
