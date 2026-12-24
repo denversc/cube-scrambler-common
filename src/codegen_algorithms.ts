@@ -1,3 +1,4 @@
+import { XMLParser } from "fast-xml-parser";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -20,10 +21,15 @@ const XML_GENERATED_COMMENT =
 const CASE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const NUMBER_PATTERN = /^\d+(?:\.\d+)?$/u;
-const TAG_PATTERN = /<(\/?)([A-Za-z][A-Za-z0-9:_-]*)((?:\s+[^<>]*?)?)\s*(\/?)>/gu;
-const ATTR_PATTERN = /\s+([A-Za-z_][A-Za-z0-9:._-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gu;
-const XML_COMMENT_PATTERN = /<!--[\s\S]*?-->/gu;
 const MARKER_URL_PATTERN = /^url\(#.+\)$/u;
+
+const SVG_PARSER = new XMLParser({
+  attributeNamePrefix: "",
+  commentPropName: "#comment",
+  ignoreAttributes: false,
+  parseAttributeValue: false,
+  preserveOrder: true,
+});
 
 const FRAME_FILL_PATTERN = /^var\(--cube-frame(?:\s*,[^)]+)?\)$/u;
 const YELLOW_FILL_PATTERN = /^var\(--sticker-yellow(?:\s*,[^)]+)?\)$/u;
@@ -98,44 +104,48 @@ const SECTION_SPECS: readonly SectionSpec[] = [
   { groupKey: "pll-edges", kind: "pll", sectionEnum: "AlgorithmSectionId.PLL_EDGES" },
 ];
 
-function parseAttributes(rawAttrs: string, context: string): Map<string, string> {
-  const attrs = new Map<string, string>();
-  let cursor = 0;
-  ATTR_PATTERN.lastIndex = 0;
-  let match = ATTR_PATTERN.exec(rawAttrs);
-  while (match !== null) {
-    if (match.index !== cursor) {
-      throw new Error(
-        `${context}: invalid attribute syntax near ${JSON.stringify(rawAttrs.slice(cursor))}`,
-      );
+type XmlNode = Record<string, unknown>;
+
+function readNodeEntry(
+  node: XmlNode,
+  context: string,
+):
+  | {
+      readonly attrs: Record<string, unknown>;
+      readonly children: readonly XmlNode[];
+      readonly tagName: string;
     }
-    const name = match[1];
-    const value = match[2] ?? match[3];
-    if (name === undefined || value === undefined) {
-      throw new Error(`${context}: malformed attribute`);
-    }
-    if (attrs.has(name)) {
-      throw new Error(`${context}: duplicate attribute ${JSON.stringify(name)}`);
-    }
-    attrs.set(name, value);
-    cursor = match.index + match[0].length;
-    match = ATTR_PATTERN.exec(rawAttrs);
+  | undefined {
+  const keys = Object.keys(node).filter(key => key !== ":@");
+  if (keys.length !== 1) {
+    throw new Error(`${context}: unexpected XML node shape`);
   }
-  if (rawAttrs.slice(cursor).trim().length > 0) {
-    throw new Error(
-      `${context}: invalid trailing attribute syntax near ${JSON.stringify(rawAttrs.slice(cursor))}`,
-    );
+  const tagName = keys[0]!;
+  if (tagName === "#comment") {
+    return undefined;
   }
-  return attrs;
+  if (tagName === "#text") {
+    const text = node[tagName];
+    if (typeof text === "string" && text.trim().length > 0) {
+      throw new Error(`${context}: unexpected text content ${JSON.stringify(text.trim())}`);
+    }
+    return undefined;
+  }
+  const rawChildren = node[tagName];
+  if (!Array.isArray(rawChildren)) {
+    throw new TypeError(`${context} <${tagName}>: expected child array`);
+  }
+  const rawAttrs = node[":@"];
+  const attrs =
+    typeof rawAttrs === "object" && rawAttrs !== null && !Array.isArray(rawAttrs)
+      ? (rawAttrs as Record<string, unknown>)
+      : {};
+  return { attrs, children: rawChildren as XmlNode[], tagName };
 }
 
-function parseNumberAttr(
-  attrs: ReadonlyMap<string, string>,
-  name: string,
-  context: string,
-): number {
-  const raw = attrs.get(name);
-  if (raw === undefined || !NUMBER_PATTERN.test(raw)) {
+function parseNumberAttr(attrs: Record<string, unknown>, name: string, context: string): number {
+  const raw = attrs[name];
+  if (typeof raw !== "string" || !NUMBER_PATTERN.test(raw)) {
     throw new Error(`${context}: missing or invalid numeric attribute ${JSON.stringify(name)}`);
   }
   const parsed = Number(raw);
@@ -145,9 +155,9 @@ function parseNumberAttr(
   return parsed;
 }
 
-function requireAttr(attrs: ReadonlyMap<string, string>, name: string, context: string): string {
-  const value = attrs.get(name);
-  if (value === undefined || value.trim().length === 0) {
+function requireAttr(attrs: Record<string, unknown>, name: string, context: string): string {
+  const value = attrs[name];
+  if (typeof value !== "string" || value.trim().length === 0) {
     throw new Error(`${context}: missing required attribute ${JSON.stringify(name)}`);
   }
   return value;
@@ -182,7 +192,7 @@ interface SvgParseState {
 }
 
 function processRectElement(
-  attrs: ReadonlyMap<string, string>,
+  attrs: Record<string, unknown>,
   context: string,
   state: SvgParseState,
 ): void {
@@ -237,13 +247,64 @@ function processRectElement(
   state.sideBars.push(bar);
 }
 
+function visitSvgChildren(
+  children: readonly XmlNode[],
+  parentTag: string,
+  svgRelativePath: string,
+  kind: SectionKind,
+  state: SvgParseState,
+): void {
+  for (const child of children) {
+    const entry = readNodeEntry(child, svgRelativePath);
+    if (entry === undefined) {
+      continue;
+    }
+    const { attrs, children: grandChildren, tagName } = entry;
+    const context = `${svgRelativePath} <${tagName}>`;
+
+    if (
+      (parentTag === "svg" && tagName === "defs") ||
+      (parentTag === "defs" && tagName === "marker") ||
+      (parentTag === "marker" && tagName === "path")
+    ) {
+      if (kind !== "pll") {
+        throw new Error(`${context}: <${tagName}> is only allowed in PLL diagrams`);
+      }
+      visitSvgChildren(grandChildren, tagName, svgRelativePath, kind, state);
+    } else if (parentTag === "svg" && tagName === "rect") {
+      processRectElement(attrs, context, state);
+      visitSvgChildren(grandChildren, tagName, svgRelativePath, kind, state);
+    } else if (parentTag === "svg" && tagName === "line") {
+      const startX = parseNumberAttr(attrs, "x1", context);
+      const startY = parseNumberAttr(attrs, "y1", context);
+      const endX = parseNumberAttr(attrs, "x2", context);
+      const endY = parseNumberAttr(attrs, "y2", context);
+      const markerEnd = requireAttr(attrs, "marker-end", context);
+      if (!MARKER_URL_PATTERN.test(markerEnd)) {
+        throw new Error(
+          `${context}: invalid marker-end ${JSON.stringify(markerEnd)} (expected url(#...))`,
+        );
+      }
+      const markerStart = attrs["marker-start"];
+      const bidirectional = typeof markerStart === "string" && markerStart !== "none";
+      if (bidirectional && !MARKER_URL_PATTERN.test(markerStart)) {
+        throw new Error(
+          `${context}: invalid marker-start ${JSON.stringify(markerStart)} (expected url(#...) or "none")`,
+        );
+      }
+      state.arrows.push({ bidirectional, endX, endY, startX, startY });
+      visitSvgChildren(grandChildren, tagName, svgRelativePath, kind, state);
+    } else {
+      throw new Error(`${context}: unrecognized element inside <${parentTag}>`);
+    }
+  }
+}
+
 function parseSvgDiagram(
   svgText: string,
   svgRelativePath: string,
   kind: SectionKind,
 ): ParsedDiagram {
-  const stack: string[] = [];
-  let sawRootSvg = false;
   const state: SvgParseState = {
     arrows: [],
     frameCount: 0,
@@ -252,104 +313,23 @@ function parseSvgDiagram(
     topStickers: new Map<string, boolean>(),
   };
 
-  const sanitizedSvg = svgText.replaceAll(XML_COMMENT_PATTERN, "");
-  let cursor = 0;
-  TAG_PATTERN.lastIndex = 0;
-  let match = TAG_PATTERN.exec(sanitizedSvg);
-  while (match !== null) {
-    const between = sanitizedSvg.slice(cursor, match.index);
-    if (between.trim().length > 0) {
-      throw new Error(
-        `${svgRelativePath}: unexpected text content ${JSON.stringify(between.trim())}`,
-      );
-    }
-
-    const isClosing = match[1] === "/";
-    const tagName = match[2];
-    const rawAttrs = match[3] ?? "";
-    const isSelfClosing = match[4] === "/";
-    if (tagName === undefined) {
-      throw new Error(`${svgRelativePath}: malformed tag`);
-    }
-
-    if (isClosing) {
-      if (isSelfClosing || rawAttrs.trim().length > 0) {
-        throw new Error(`${svgRelativePath}: malformed closing tag </${tagName}>`);
-      }
-      const expected = stack.pop();
-      if (expected !== tagName) {
-        throw new Error(
-          `${svgRelativePath}: mismatched closing tag </${tagName}> (expected ${expected === undefined ? "none" : `</${expected}>`})`,
-        );
-      }
-    } else {
-      const parent = stack.at(-1);
-      const context = `${svgRelativePath} <${tagName}>`;
-      const attrs = parseAttributes(rawAttrs, context);
-
-      if (parent === undefined) {
-        if (sawRootSvg || tagName !== "svg") {
-          throw new Error(`${context}: expected single root <svg> element`);
-        }
-        sawRootSvg = true;
-        const viewBox = attrs.get("viewBox");
-        if (viewBox !== "0 0 80 80") {
-          throw new Error(
-            `${context}: expected viewBox="0 0 80 80", got ${JSON.stringify(viewBox)}`,
-          );
-        }
-      } else if (
-        (parent === "svg" && tagName === "defs") ||
-        (parent === "defs" && tagName === "marker") ||
-        (parent === "marker" && tagName === "path")
-      ) {
-        if (kind !== "pll") {
-          throw new Error(`${context}: <${tagName}> is only allowed in PLL diagrams`);
-        }
-      } else if (parent === "svg" && tagName === "rect") {
-        processRectElement(attrs, context, state);
-      } else if (parent === "svg" && tagName === "line") {
-        const startX = parseNumberAttr(attrs, "x1", context);
-        const startY = parseNumberAttr(attrs, "y1", context);
-        const endX = parseNumberAttr(attrs, "x2", context);
-        const endY = parseNumberAttr(attrs, "y2", context);
-        const markerEnd = requireAttr(attrs, "marker-end", context);
-        if (!MARKER_URL_PATTERN.test(markerEnd)) {
-          throw new Error(
-            `${context}: invalid marker-end ${JSON.stringify(markerEnd)} (expected url(#...))`,
-          );
-        }
-        const markerStart = attrs.get("marker-start");
-        const bidirectional = markerStart !== undefined && markerStart !== "none";
-        if (bidirectional && !MARKER_URL_PATTERN.test(markerStart)) {
-          throw new Error(
-            `${context}: invalid marker-start ${JSON.stringify(markerStart)} (expected url(#...) or "none")`,
-          );
-        }
-        state.arrows.push({ bidirectional, endX, endY, startX, startY });
-      } else {
-        throw new Error(`${context}: unrecognized element inside <${parent}>`);
-      }
-
-      if (!isSelfClosing) {
-        stack.push(tagName);
-      }
-    }
-
-    cursor = match.index + match[0].length;
-    match = TAG_PATTERN.exec(sanitizedSvg);
+  const parsed = SVG_PARSER.parse(svgText) as XmlNode[];
+  const rootElements = parsed
+    .map(node => readNodeEntry(node, svgRelativePath))
+    .filter(entry => entry !== undefined);
+  if (rootElements.length !== 1 || rootElements[0]!.tagName !== "svg") {
+    throw new Error(`${svgRelativePath}: expected single root <svg> element`);
   }
 
-  const trailing = sanitizedSvg.slice(cursor);
-  if (trailing.trim().length > 0) {
-    throw new Error(`${svgRelativePath}: unexpected trailing content ${JSON.stringify(trailing)}`);
+  const root = rootElements[0]!;
+  const viewBox = root.attrs["viewBox"];
+  if (viewBox !== "0 0 80 80") {
+    throw new Error(
+      `${svgRelativePath} <svg>: expected viewBox="0 0 80 80", got ${JSON.stringify(viewBox)}`,
+    );
   }
-  if (!sawRootSvg) {
-    throw new Error(`${svgRelativePath}: missing root <svg> element`);
-  }
-  if (stack.length > 0) {
-    throw new Error(`${svgRelativePath}: unclosed tag(s): ${stack.join(", ")}`);
-  }
+
+  visitSvgChildren(root.children, "svg", svgRelativePath, kind, state);
   if (state.frameCount !== 1) {
     throw new Error(
       `${svgRelativePath}: expected exactly 1 frame <rect>, found ${state.frameCount}`,
