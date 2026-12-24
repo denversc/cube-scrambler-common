@@ -119,3 +119,37 @@ jobs:
 
       - name: lint
         run: bun run lint:check
+
+  codegen:
+    name: codegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: git checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
+        with:
+          show-progress: false
+          persist-credentials: false
+
+      - name: setup bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2.2.0
+        with:
+          bun-version: ${{ env.E5VFCV_BUN_VERSION }}
+
+      - name: install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: generate web and android outputs
+        run: |
+          out_dir="${RUNNER_TEMP}/generated"
+          mkdir -p "$out_dir/android" "$out_dir/web"
+          bun run codegen:algorithms -- --android-dir "$out_dir/android" --web-dir "$out_dir/web"
+          bun run codegen:parity -- --android-dir "$out_dir/android" --web-dir "$out_dir/web"
+
+      - name: upload generated artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # ratchet:actions/upload-artifact@v7
+        with:
+          name: generated-artifacts
+          retention-days: 7
+          path: ${{ runner.temp }}/generated
+          if-no-files-found: error
