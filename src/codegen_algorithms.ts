@@ -28,7 +28,7 @@ const CASE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
-const ARROW_ENDPOINT_INSET = 3;
+const CURVE_ENDPOINT_OFFSET = 5;
 
 const SVG_BUILDER = new XmlBuilder({
   attributeNamePrefix: "",
@@ -69,8 +69,12 @@ interface DiagramArrow {
   readonly bidirectional: boolean;
   readonly endX: number;
   readonly endY: number;
+  readonly fromCol: number;
+  readonly fromRow: number;
   readonly startX: number;
   readonly startY: number;
+  readonly toCol: number;
+  readonly toRow: number;
 }
 
 type ParsedDiagram =
@@ -355,11 +359,11 @@ function buildPllSvgChildren(
         {
           ":@": {
             id: markerId,
-            markerHeight: 15,
+            markerHeight: 10,
             markerUnits: "userSpaceOnUse",
-            markerWidth: 15,
+            markerWidth: 10,
             orient: hasBidirectional ? "auto-start-reverse" : "auto",
-            refX: 5.25,
+            refX: 7.5,
             refY: 5,
             viewBox: "0 0 10 10",
           },
@@ -396,19 +400,51 @@ function buildPllSvgChildren(
     }
   }
   for (const arrow of diagram.arrows) {
-    const attrs: Record<string, unknown> = {
-      "marker-end": `url(#${markerId})`,
-      stroke: "var(--arrow-color, #f8fafc)",
-      "stroke-width": 2.2,
-      x1: arrow.startX,
-      x2: arrow.endX,
-      y1: arrow.startY,
-      y2: arrow.endY,
-    };
-    if (arrow.bidirectional) {
-      attrs["marker-start"] = `url(#${markerId})`;
+    const isCycleCurve =
+      !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
+    if (isCycleCurve) {
+      const startFromSide = arrow.fromRow === 1;
+      const startX = startFromSide
+        ? arrow.startX
+        : arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET;
+      const startY = startFromSide
+        ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
+        : arrow.startY;
+      const endX = startFromSide
+        ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * CURVE_ENDPOINT_OFFSET
+        : arrow.endX;
+      const endY = startFromSide
+        ? arrow.endY
+        : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * CURVE_ENDPOINT_OFFSET;
+      const controlX = startFromSide ? arrow.startX : arrow.endX;
+      const controlY = startFromSide ? arrow.endY : arrow.startY;
+      children.push({
+        ":@": {
+          d: `M ${startX} ${startY} Q ${controlX} ${controlY} ${endX} ${endY}`,
+          fill: "none",
+          "marker-end": `url(#${markerId})`,
+          stroke: "var(--arrow-color, #f8fafc)",
+          "stroke-linecap": "round",
+          "stroke-width": 2.2,
+        },
+        path: [],
+      });
+    } else {
+      const attrs: Record<string, unknown> = {
+        "marker-end": `url(#${markerId})`,
+        stroke: "var(--arrow-color, #f8fafc)",
+        "stroke-linecap": "round",
+        "stroke-width": 2.2,
+        x1: arrow.startX,
+        x2: arrow.endX,
+        y1: arrow.startY,
+        y2: arrow.endY,
+      };
+      if (arrow.bidirectional) {
+        attrs["marker-start"] = `url(#${markerId})`;
+      }
+      children.push({ ":@": attrs, line: [] });
     }
-    children.push({ ":@": attrs, line: [] });
   }
   return children;
 }
@@ -535,14 +571,16 @@ function parsePllDiagram(raw: Record<string, unknown>, id: string): ParsedDiagra
     }
     activeStickers.add(`${fromRow},${fromCol}`);
     activeStickers.add(`${toRow},${toCol}`);
-    const dx = Math.sign(toCol - fromCol) * ARROW_ENDPOINT_INSET;
-    const dy = Math.sign(toRow - fromRow) * ARROW_ENDPOINT_INSET;
     return {
       bidirectional,
-      endX: STICKER_CENTERS[toCol]! - dx,
-      endY: STICKER_CENTERS[toRow]! - dy,
-      startX: STICKER_CENTERS[fromCol]! + dx,
-      startY: STICKER_CENTERS[fromRow]! + dy,
+      endX: STICKER_CENTERS[toCol]!,
+      endY: STICKER_CENTERS[toRow]!,
+      fromCol,
+      fromRow,
+      startX: STICKER_CENTERS[fromCol]!,
+      startY: STICKER_CENTERS[fromRow]!,
+      toCol,
+      toRow,
     };
   });
   return { activeStickers, arrows, kind: "pll" };
