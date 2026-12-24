@@ -6,8 +6,7 @@ import path from "node:path";
 import { type AlgorithmGroupKey, loadAlgorithms } from "../src/algorithms_loader";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
-const ALGORITHMS_DIR = path.join(REPO_ROOT, "assets/algorithms");
-const ALGORITHMS_TOML = path.join(ALGORITHMS_DIR, "algorithms.toml");
+const ALGORITHMS_TOML = path.join(REPO_ROOT, "assets/algorithms.toml");
 
 const GROUP_KEYS: readonly AlgorithmGroupKey[] = [
   "oll-edges",

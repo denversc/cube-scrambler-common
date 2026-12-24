@@ -1,5 +1,5 @@
 // Generates Android Kotlin/XML algorithm catalog files and web SVG diagrams
-// from `assets/algorithms/algorithms.toml`.
+// from `assets/algorithms.toml`.
 //
 // Usage:
 //   bun src/codegen_algorithms.ts [--android-dir <dir>] [--web-dir <dir>]
@@ -12,8 +12,8 @@ import { type AlgorithmGroupKey, loadAlgorithms } from "./algorithms_loader";
 import { unreachable } from "./util/unreachable";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "..");
-const ALGORITHMS_RELATIVE_DIR = "assets/algorithms";
-const TOML_RELATIVE_PATH = `${ALGORITHMS_RELATIVE_DIR}/algorithms.toml`;
+const WEB_ALGORITHMS_RELATIVE_DIR = "assets/algorithms";
+const TOML_RELATIVE_PATH = "assets/algorithms.toml";
 const TOML_PATH = path.join(REPO_ROOT, TOML_RELATIVE_PATH);
 const KOTLIN_OUTPUT_RELATIVE_PATH =
   "app/src/main/kotlin/com/cubescrambler/app/ui/algorithms/AlgorithmsCatalogGenerated.kt";
@@ -140,7 +140,7 @@ async function main(): Promise<void> {
       for (const entry of section.cases) {
         outputs.push({
           content: renderSvg(entry),
-          path: path.join(resolvedWebDir, ALGORITHMS_RELATIVE_DIR, `${entry.id}.svg`),
+          path: path.join(resolvedWebDir, WEB_ALGORITHMS_RELATIVE_DIR, `${entry.id}.svg`),
         });
       }
     }
