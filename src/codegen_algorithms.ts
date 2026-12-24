@@ -18,6 +18,7 @@ const TOML_PATH = path.join(REPO_ROOT, TOML_RELATIVE_PATH);
 const KOTLIN_OUTPUT_RELATIVE_PATH =
   "app/src/main/kotlin/com/cubescrambler/app/ui/algorithms/AlgorithmsCatalogGenerated.kt";
 const STRINGS_OUTPUT_RELATIVE_PATH = "app/src/main/res/values/strings_algorithms_cases.xml";
+const DRAWABLE_RELATIVE_DIR = "app/src/main/res/drawable";
 
 const KOTLIN_GENERATED_HEADER =
   '// GENERATED FILE — DO NOT EDIT DIRECTLY. Run "bun run codegen:algorithms" and then "./gradlew spotlessApply" to regenerate.';
@@ -29,9 +30,12 @@ const RESOURCE_NAME_PATTERN = /^[a-z][a-z0-9_]*$/u;
 const STICKER_POSITIONS = [14, 32, 50] as const;
 const STICKER_CENTERS = [22, 40, 58] as const;
 const CURVE_ENDPOINT_OFFSET = 5;
+const ARROW_STROKE_WIDTH = 2.2;
+const ARROW_OUTLINE_EXTRA = 1.6;
 const ARROWHEAD_MARKER_SIZE = 15;
 const ARROWHEAD_REF_X = 4;
 const ARROWHEAD_TIP_OFFSET = ((7.5 - ARROWHEAD_REF_X) * ARROWHEAD_MARKER_SIZE) / 10;
+const PLL_INACTIVE_OPACITY = 0.45;
 
 const SVG_BUILDER = new XmlBuilder({
   attributeNamePrefix: "",
@@ -165,6 +169,18 @@ async function main(): Promise<void> {
         path: path.join(resolvedAndroidDir, STRINGS_OUTPUT_RELATIVE_PATH),
       },
     );
+    for (const section of sections) {
+      for (const entry of section.cases) {
+        outputs.push({
+          content: renderVectorDrawable(entry),
+          path: path.join(
+            resolvedAndroidDir,
+            DRAWABLE_RELATIVE_DIR,
+            `${drawableResourceName(entry.id)}.xml`,
+          ),
+        });
+      }
+    }
   }
 
   const webDir = values["web-dir"];
@@ -273,23 +289,239 @@ function renderKotlinCase(entry: ParsedCase): string {
     `id = ${escapeKotlinString(entry.id)},`,
     `nameRes = R.string.${entry.resourceName},`,
     `chunks = listOf(${chunkItems.join(", ")}),`,
-    `diagram = ${renderKotlinDiagram(entry.diagram)},`,
+    `drawableRes = R.drawable.${drawableResourceName(entry.id)},`,
     "),",
   ].join("\n");
 }
 
-function renderKotlinDiagram(diagram: ParsedDiagram): string {
-  if (diagram.kind === "oll") {
-    const topItems = diagram.topYellow.map(cell => `StickerCell(${cell.row}, ${cell.col})`);
-    const barItems = diagram.sideBars.map(bar => `SideBar(SideBarSide.${bar.side}, ${bar.index})`);
-    return `AlgorithmDiagram.Oll(topYellow = setOf(${topItems.join(", ")}), sideBars = setOf(${barItems.join(", ")}))`;
+function drawableResourceName(id: string): string {
+  return `alg_${id.replaceAll("-", "_")}`;
+}
+
+function roundedRectPathData(x: number, y: number, w: number, h: number, r: number): string {
+  return `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w} ${y + r} V ${y + h - r} A ${r} ${r} 0 0 1 ${x + w - r} ${y + h} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + h - r} V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`;
+}
+
+function formatCoord(value: number): string {
+  return Number(value.toFixed(2)).toString();
+}
+
+function buildArrowheadPathData(
+  tipAnchorX: number,
+  tipAnchorY: number,
+  dirX: number,
+  dirY: number,
+): string {
+  const len = Math.hypot(dirX, dirY);
+  const ux = dirX / len;
+  const uy = dirY / len;
+  const px = -uy;
+  const py = ux;
+  const scale = ARROWHEAD_MARKER_SIZE / 10;
+  // Transform marker points (M 0 1 L 7.5 5 L 0 9 L 1.5 5 z) relative to refX/refY.
+  const transform = (mx: number, my: number): string => {
+    const lx = (mx - ARROWHEAD_REF_X) * scale;
+    const ly = (my - 5) * scale;
+    const wx = tipAnchorX + lx * ux + ly * px;
+    const wy = tipAnchorY + lx * uy + ly * py;
+    return `${formatCoord(wx)} ${formatCoord(wy)}`;
+  };
+  return `M ${transform(0, 1)} L ${transform(7.5, 5)} L ${transform(0, 9)} L ${transform(1.5, 5)} Z`;
+}
+
+function renderVectorDrawable(entry: ParsedCase): string {
+  const children: Record<string, unknown>[] = [
+    {
+      ":@": {
+        "android:fillColor": "@color/alg_cube_frame",
+        "android:pathData": roundedRectPathData(10, 10, 60, 60, 6),
+      },
+      path: [],
+    },
+  ];
+
+  if (entry.diagram.kind === "oll") {
+    const yellowSet = new Set(entry.diagram.topYellow.map(cell => `${cell.row},${cell.col}`));
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        const fill = yellowSet.has(`${row},${col}`)
+          ? "@color/alg_sticker_yellow"
+          : "@color/alg_sticker_off";
+        children.push({
+          ":@": {
+            "android:fillColor": fill,
+            "android:pathData": roundedRectPathData(
+              STICKER_POSITIONS[col]!,
+              STICKER_POSITIONS[row]!,
+              16,
+              16,
+              2,
+            ),
+          },
+          path: [],
+        });
+      }
+    }
+    for (const bar of entry.diagram.sideBars) {
+      const pos = STICKER_POSITIONS[bar.index]!;
+      let rect: readonly [number, number, number, number];
+      switch (bar.side) {
+        case "TOP":
+          rect = [pos, 3, 16, 5];
+          break;
+        case "BOTTOM":
+          rect = [pos, 72, 16, 5];
+          break;
+        case "LEFT":
+          rect = [3, pos, 5, 16];
+          break;
+        case "RIGHT":
+          rect = [72, pos, 5, 16];
+          break;
+        default:
+          unreachable(bar.side, "invalid side bar side");
+      }
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_sticker_yellow",
+          "android:pathData": roundedRectPathData(rect[0], rect[1], rect[2], rect[3], 2),
+        },
+        path: [],
+      });
+    }
+  } else {
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        const attrs: Record<string, unknown> = {
+          "android:fillColor": "@color/alg_sticker_yellow",
+          "android:pathData": roundedRectPathData(
+            STICKER_POSITIONS[col]!,
+            STICKER_POSITIONS[row]!,
+            16,
+            16,
+            2,
+          ),
+        };
+        if (!entry.diagram.activeStickers.has(`${row},${col}`)) {
+          attrs["android:fillAlpha"] = PLL_INACTIVE_OPACITY;
+        }
+        children.push({ ":@": attrs, path: [] });
+      }
+    }
+
+    const shaftPaths: string[] = [];
+    const headPaths: string[] = [];
+    const hasCycleCurve = entry.diagram.arrows.some(
+      arrow =>
+        !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol,
+    );
+
+    for (const arrow of entry.diagram.arrows) {
+      const isCycleCurve =
+        !arrow.bidirectional && arrow.fromRow !== arrow.toRow && arrow.fromCol !== arrow.toCol;
+      if (isCycleCurve) {
+        const startFromSide = arrow.fromRow === 1;
+        const startX = startFromSide
+          ? arrow.startX
+          : arrow.startX + Math.sign(arrow.toCol - arrow.fromCol) * CURVE_ENDPOINT_OFFSET;
+        const startY = startFromSide
+          ? arrow.startY + Math.sign(arrow.toRow - arrow.fromRow) * CURVE_ENDPOINT_OFFSET
+          : arrow.startY;
+        const endX = startFromSide
+          ? arrow.endX + Math.sign(arrow.fromCol - arrow.toCol) * ARROWHEAD_TIP_OFFSET
+          : arrow.endX;
+        const endY = startFromSide
+          ? arrow.endY
+          : arrow.endY + Math.sign(arrow.fromRow - arrow.toRow) * ARROWHEAD_TIP_OFFSET;
+        const controlX = startFromSide ? arrow.startX : arrow.endX;
+        const controlY = startFromSide ? arrow.endY : arrow.startY;
+        shaftPaths.push(
+          `M ${formatCoord(startX)} ${formatCoord(startY)} Q ${formatCoord(controlX)} ${formatCoord(controlY)} ${formatCoord(endX)} ${formatCoord(endY)}`,
+        );
+        headPaths.push(buildArrowheadPathData(endX, endY, endX - controlX, endY - controlY));
+      } else {
+        const isCycleHorizontal =
+          hasCycleCurve && !arrow.bidirectional && arrow.fromRow === arrow.toRow;
+        const dx = arrow.endX - arrow.startX;
+        const dy = arrow.endY - arrow.startY;
+        const len = Math.hypot(dx, dy);
+        const tipInsetX = (dx / len) * ARROWHEAD_TIP_OFFSET;
+        const tipInsetY = (dy / len) * ARROWHEAD_TIP_OFFSET;
+        const startX = isCycleHorizontal
+          ? arrow.startX + Math.sign(dx) * CURVE_ENDPOINT_OFFSET
+          : arrow.bidirectional
+            ? arrow.startX + tipInsetX
+            : arrow.startX;
+        const startY = arrow.bidirectional ? arrow.startY + tipInsetY : arrow.startY;
+        const endX = arrow.endX - tipInsetX;
+        const endY = arrow.endY - tipInsetY;
+        shaftPaths.push(
+          `M ${formatCoord(startX)} ${formatCoord(startY)} L ${formatCoord(endX)} ${formatCoord(endY)}`,
+        );
+        headPaths.push(buildArrowheadPathData(endX, endY, dx, dy));
+        if (arrow.bidirectional) {
+          headPaths.push(buildArrowheadPathData(startX, startY, -dx, -dy));
+        }
+      }
+    }
+
+    // Draw all black outlines first, then all white fills on top so arrows merge cleanly.
+    for (const d of shaftPaths) {
+      children.push({
+        ":@": {
+          "android:pathData": d,
+          "android:strokeColor": "@color/alg_arrow_outline",
+          "android:strokeWidth": ARROW_STROKE_WIDTH + ARROW_OUTLINE_EXTRA,
+        },
+        path: [],
+      });
+    }
+    for (const d of headPaths) {
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_arrow_outline",
+          "android:pathData": d,
+          "android:strokeColor": "@color/alg_arrow_outline",
+          "android:strokeLineJoin": "round",
+          "android:strokeWidth": ARROW_OUTLINE_EXTRA,
+        },
+        path: [],
+      });
+    }
+    for (const d of shaftPaths) {
+      children.push({
+        ":@": {
+          "android:pathData": d,
+          "android:strokeColor": "@color/alg_arrow_color",
+          "android:strokeWidth": ARROW_STROKE_WIDTH,
+        },
+        path: [],
+      });
+    }
+    for (const d of headPaths) {
+      children.push({
+        ":@": {
+          "android:fillColor": "@color/alg_arrow_color",
+          "android:pathData": d,
+        },
+        path: [],
+      });
+    }
   }
 
-  const arrowItems = diagram.arrows.map(
-    arrow =>
-      `DiagramArrow(${arrow.startX}f, ${arrow.startY}f, ${arrow.endX}f, ${arrow.endY}f, bidirectional = ${arrow.bidirectional})`,
-  );
-  return `AlgorithmDiagram.Pll(arrows = listOf(${arrowItems.join(", ")}))`;
+  const xml = SVG_BUILDER.build([
+    {
+      ":@": {
+        "android:height": "80dp",
+        "android:viewportHeight": "80",
+        "android:viewportWidth": "80",
+        "android:width": "80dp",
+        "xmlns:android": "http://schemas.android.com/apk/res/android",
+      },
+      vector: children,
+    },
+  ]);
+  return `<?xml version="1.0" encoding="utf-8"?>\n${XML_GENERATED_COMMENT}\n${xml.trimStart()}\n`;
 }
 
 function renderStringsFile(sections: readonly ParsedSection[]): string {
