@@ -5,34 +5,34 @@ on:
   pull_request:
     paths:
       - ".github/workflows/zizmor.yml"
+      - ".github/workflows/**/*.yaml"
       - ".github/workflows/**/*.yml"
   schedule:
     - cron: "0 11 * * *" # Run nightly at 11am UTC (3am Pacific, 6am Eastern)
 
-permissions:
-  contents: read
-  actions: read
-  security-events: write
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group:
+    ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' ||
+    github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
-
-defaults:
-  run:
-    shell: bash
 
 jobs:
   zizmor:
     name: zizmor
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
     steps:
       - name: git checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v7.0.1
         with:
           show-progress: false
-          sparse-checkout: ".github/workflows"
+          sparse-checkout: ".github/"
           persist-credentials: false
 
       - name: zizmor
